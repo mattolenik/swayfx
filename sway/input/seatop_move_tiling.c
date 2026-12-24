@@ -43,6 +43,12 @@ struct seatop_move_tiling_event {
 	struct wl_event_source *rest_timer;
 	bool resting;
 	double rest_lx, rest_ly;
+	// The shadow over where the dragged container would go, shown while the
+	// cursor is on a target the move has not been made to yet
+	struct wlr_box drop_box;
+	bool previewing;
+	struct wlr_scene_rect *indicator_rect;
+	struct wlr_scene_blur *indicator_blur;
 };
 
 static const struct sway_seatop_impl seatop_impl;
@@ -50,6 +56,8 @@ static const struct sway_seatop_impl seatop_impl;
 static void handle_end(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 	wl_event_source_remove(e->rest_timer);
+	wlr_scene_node_destroy(&e->indicator_rect->node);
+	wlr_scene_node_destroy(&e->indicator_blur->node);
 	server.live_tiling_drags--;
 }
 
@@ -75,6 +83,61 @@ static void handle_motion_prethreshold(struct sway_seat *seat) {
 		e->threshold_reached = true;
 		cursor_set_image(seat->cursor, "grab", NULL);
 	}
+}
+
+static void resize_box(struct wlr_box *box, enum wlr_edges edge,
+		int thickness) {
+	switch (edge) {
+	case WLR_EDGE_TOP:
+		box->height = thickness;
+		break;
+	case WLR_EDGE_LEFT:
+		box->width = thickness;
+		break;
+	case WLR_EDGE_RIGHT:
+		box->x = box->x + box->width - thickness;
+		box->width = thickness;
+		break;
+	case WLR_EDGE_BOTTOM:
+		box->y = box->y + box->height - thickness;
+		box->height = thickness;
+		break;
+	case WLR_EDGE_NONE:
+		box->x += thickness;
+		box->y += thickness;
+		box->width -= thickness * 2;
+		box->height -= thickness * 2;
+		break;
+	}
+}
+
+static void show_preview(struct seatop_move_tiling_event *e, bool show) {
+	struct wlr_box *box = &e->drop_box;
+	wlr_scene_node_set_enabled(&e->indicator_rect->node, show);
+	wlr_scene_node_set_enabled(&e->indicator_blur->node, show);
+	if (!show || (e->previewing && e->indicator_rect->node.x == box->x &&
+			e->indicator_rect->node.y == box->y &&
+			e->indicator_rect->width == box->width &&
+			e->indicator_rect->height == box->height)) {
+		e->previewing = show;
+		return;
+	}
+	e->previewing = true;
+	sway_log(SWAY_DEBUG, "drop preview %d,%d %dx%d",
+			box->x, box->y, box->width, box->height);
+
+	wlr_scene_node_set_position(&e->indicator_rect->node, box->x, box->y);
+	wlr_scene_rect_set_size(e->indicator_rect, box->width, box->height);
+
+	wlr_scene_node_set_position(&e->indicator_blur->node, box->x, box->y);
+	wlr_scene_blur_set_size(e->indicator_blur, box->width, box->height);
+
+	int corner_radius = MIN(e->con->corner_radius,
+			MIN(box->width / 2, box->height / 2));
+	wlr_scene_rect_set_corner_radii(e->indicator_rect,
+			corner_radii_all(corner_radius));
+	wlr_scene_blur_set_corner_radii(e->indicator_blur,
+			corner_radii_all(corner_radius));
 }
 
 static void split_border(double pos, int offset, int len, int n_children,
@@ -219,6 +282,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		if (ws->tiling->length == 0) {
 			// Empty workspace
 			e->target_node = &ws->node;
+			e->drop_box = ws_box;
 		}
 		return;
 	}
@@ -242,6 +306,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 					&title_box, &e->insert_after_target)) {
 			e->target_node = node;
 			e->split_target = true;
+			e->drop_box = title_box;
 			return;
 		}
 		if (!con->view) {
@@ -301,6 +366,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 				e->target_node = node_get_parent(&e->con->node);
 			}
 			e->target_edge = edge;
+			e->drop_box = box;
 			return;
 		}
 		con = con->pending.parent;
@@ -342,6 +408,13 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 	}
 
 	e->target_node = node;
+	e->drop_box = (struct wlr_box){
+		.x = con->pending.content_x,
+		.y = con->pending.content_y,
+		.width = con->pending.content_width,
+		.height = con->pending.content_height,
+	};
+	resize_box(&e->drop_box, e->target_edge, thickness);
 }
 
 static bool is_parallel(enum sway_container_layout layout,
@@ -478,7 +551,9 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	if (e->applied && !beyond_threshold(seat, e->applied_lx, e->applied_ly)) {
 		return;
 	}
-	if (!find_new_target(seat)) {
+	bool found = find_new_target(seat);
+	show_preview(e, found);
+	if (!found) {
 		e->resting = false;
 		wl_event_source_timer_update(e->rest_timer, 0);
 	} else if (!e->resting || beyond_threshold(seat, e->rest_lx, e->rest_ly)) {
@@ -494,7 +569,9 @@ static int handle_rest(void *data) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 	e->resting = false;
 	// The target is found again: the layout may have changed meanwhile
-	if (find_new_target(seat)) {
+	bool found = find_new_target(seat);
+	show_preview(e, false);
+	if (found) {
 		apply_move(seat);
 	}
 	return 0;
@@ -557,6 +634,27 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 		free(e);
 		return;
 	}
+
+	const float *indicator = config->border_colors.focused.indicator;
+	float color[4] = {
+		indicator[0] * .5,
+		indicator[1] * .5,
+		indicator[2] * .5,
+		indicator[3] * .5,
+	};
+	e->indicator_blur = wlr_scene_blur_create(seat->scene_tree, 0, 0);
+	e->indicator_rect = e->indicator_blur ?
+		wlr_scene_rect_create(seat->scene_tree, 0, 0, color) : NULL;
+	if (!e->indicator_rect) {
+		if (e->indicator_blur) {
+			wlr_scene_node_destroy(&e->indicator_blur->node);
+		}
+		wl_event_source_remove(e->rest_timer);
+		free(e);
+		return;
+	}
+	wlr_scene_node_set_enabled(&e->indicator_rect->node, false);
+	wlr_scene_node_set_enabled(&e->indicator_blur->node, false);
 
 	e->con = con;
 	e->ref_lx = seat->cursor->cursor->x;

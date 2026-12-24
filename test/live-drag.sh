@@ -76,6 +76,8 @@ sc_live() {
   sleep 0.3
   [ "$held" != "$before" ] || no "rect AAAA is unchanged while the button is down ($held)"
   [ "$(rect AAAA)" = "$held" ] || no "rect AAAA changed on release: $held, then $(rect AAAA)"
+  # While the pointer rests, before the move, a shadow shows where the window will drop.
+  grep -B99999 -m1 'live move' "$dir/log" | grep -q 'drop preview' || no "no drop preview was shown before the move"
   # The pointer crossed two of BBBB's zones on the way; only where it rested counts.
   [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "$(grep -c 'live move' "$dir/log") moves were made, not 1: the pointer only rested once"
 }
