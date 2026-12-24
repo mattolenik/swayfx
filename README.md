@@ -33,7 +33,7 @@ For Fedora users, SwayFX is also available in [copr](https://copr.fedorainfraclo
     - `blur_brightness <float value 0 - 2>`
     - `blur_contrast <float value 0 - 2>`
     - `blur_saturation <float value 0 - 2>`
-+ Corner radius: `corner_radius <val>`
++ Corner radius: `corner_radius <val>` (all windows, open or new; with criteria, e.g. `[app_id="foo"] corner_radius <val>`, only the matching ones)
 + Window shadows:
     - `shadows enable|disable`
     - `shadows_on_csd enable|disable` (**Note**: The shadow might not fit some windows)

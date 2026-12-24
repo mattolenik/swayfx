@@ -703,7 +703,10 @@ The default colors are:
 :  #0c0c0c
 
 *corner_radius* <radius>
-	Set corner radius in pixels for new windows.
+	Set corner radius in pixels. Without criteria this applies to every
+	window, open or opened later. With criteria, or from _for_window_, it
+	applies to the matching windows only, until the next _corner_radius_
+	without criteria or the next reload.
 	This can range between 0 to 99
 
 *smart_corner_radius* enable|disable

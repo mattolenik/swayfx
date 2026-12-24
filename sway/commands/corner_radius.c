@@ -20,7 +20,6 @@ static void arrange_corner_radius_iter(struct sway_container *con, void *data) {
 	con->corner_radius = config->corner_radius;
 }
 
-// TODO: handle setting per container
 struct cmd_results *cmd_corner_radius(int argc, char **argv) {
 	struct cmd_results *error = NULL;
 	if ((error = checkarg(argc, "corner_radius", EXPECTED_EQUAL_TO, 1))) {
@@ -32,13 +31,18 @@ struct cmd_results *cmd_corner_radius(int argc, char **argv) {
 		return cmd_results_new(CMD_FAILURE, "Invalid size specified");
 	}
 
-	config->corner_radius = value;
-
-	if (!config->handler_context.container) {
-		// Config reload: reset all containers to config value
-		root_for_each_container(arrange_corner_radius_iter, NULL);
+	// With criteria (or from for_window): that container only
+	struct sway_container *con = config->handler_context.container;
+	if (config->handler_context.node_overridden && con) {
+		con->corner_radius = value;
 		arrange_root();
+		return cmd_results_new(CMD_SUCCESS, NULL);
 	}
+
+	// Otherwise every container, open or yet to be opened, whatever has focus
+	config->corner_radius = value;
+	root_for_each_container(arrange_corner_radius_iter, NULL);
+	arrange_root();
 
 	/*
 	 titlebar padding depends on corner_radius to
