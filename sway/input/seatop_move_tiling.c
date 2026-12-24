@@ -1,18 +1,27 @@
 #include <limits.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/util/edges.h>
+#include "log.h"
 #include "sway/desktop/transaction.h"
 #include "sway/input/cursor.h"
 #include "sway/input/seat.h"
 #include "sway/ipc-server.h"
 #include "sway/output.h"
+#include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/node.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 
-// Thickness of the dropzone when dragging to the edge of a layout container
-#define DROP_LAYOUT_BORDER 30
+// The dropzones of a window, as fractions of its width or height, counted from
+// its edge. The outer one drops at the edge of a layout container around the
+// window, up to the second one drops beside the window, the rest swaps.
+#define DROP_LAYOUT_BORDER 0.1
+#define DROP_SIDE 0.3
+
+// How long the pointer must rest on a target before the move is made, so that
+// a side or the centre of a window can be picked before the layout changes.
+#define LIVE_MOVE_DELAY_MS 200
 
 // Thickness of indicator when dropping onto a titlebar.  This should be a
 // multiple of 2.
@@ -26,66 +35,117 @@ struct seatop_move_tiling_event {
 	bool threshold_reached;
 	bool split_target;
 	bool insert_after_target;
+	// The last move made during this drag. applied_node is only compared.
+	bool applied;
+	struct sway_node *applied_node;
+	enum wlr_edges applied_edge;
+	bool applied_split;
+	bool applied_after;
+	double applied_lx, applied_ly; // cursor's x/y when it was made
+	// Fires when the cursor has rested near rest_lx/ly for LIVE_MOVE_DELAY_MS
+	struct wl_event_source *rest_timer;
+	bool resting;
+	double rest_lx, rest_ly;
+	// The shadow over where the dragged container would go, shown while the
+	// cursor is on a target the move has not been made to yet
+	struct wlr_box drop_box;
+	bool previewing;
 	struct wlr_scene_rect *indicator_rect;
 	struct wlr_scene_blur *indicator_blur;
 };
 
+static const struct sway_seatop_impl seatop_impl;
+
 static void handle_end(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
+	wl_event_source_remove(e->rest_timer);
 	wlr_scene_node_destroy(&e->indicator_rect->node);
 	wlr_scene_node_destroy(&e->indicator_blur->node);
-	e->indicator_rect = NULL;
+	server.live_tiling_drags--;
 }
 
-static void handle_motion_prethreshold(struct sway_seat *seat) {
-	struct seatop_move_tiling_event *e = seat->seatop_data;
+// The cursor's distance from (lx, ly) exceeds tiling_drag_threshold.
+static bool beyond_threshold(struct sway_seat *seat, double lx, double ly) {
 	double cx = seat->cursor->cursor->x;
 	double cy = seat->cursor->cursor->y;
-	double sx = e->ref_lx;
-	double sy = e->ref_ly;
 
-	// Get the scaled threshold for the output. Even if the operation goes
-	// across multiple outputs of varying scales, just use the scale for the
-	// output that the cursor is currently on for simplicity.
+	// Even if the operation goes across multiple outputs of varying scales,
+	// just use the scale for the output that the cursor is currently on for
+	// simplicity.
 	struct wlr_output *wlr_output = wlr_output_layout_output_at(
 			root->output_layout, cx, cy);
 	double output_scale = wlr_output ? wlr_output->scale : 1;
 	double threshold = config->tiling_drag_threshold * output_scale;
-	threshold *= threshold;
+	return (cx - lx) * (cx - lx) + (cy - ly) * (cy - ly) > threshold * threshold;
+}
 
+static void handle_motion_prethreshold(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
 	// If the threshold has been exceeded, start the actual drag
-	if ((cx - sx) * (cx - sx) + (cy - sy) * (cy - sy) > threshold) {
-		wlr_scene_node_set_enabled(&e->indicator_rect->node, true);
-		wlr_scene_node_set_enabled(&e->indicator_blur->node, true);
+	if (beyond_threshold(seat, e->ref_lx, e->ref_ly)) {
 		e->threshold_reached = true;
 		cursor_set_image(seat->cursor, "grab", NULL);
 	}
 }
 
-static void resize_box(struct wlr_box *box, enum wlr_edges edge,
-		int thickness) {
+// Shrink the box to its DROP_SIDE zone at the edge, or to what is left of it
+// in the middle
+static void resize_box(struct wlr_box *box, enum wlr_edges edge) {
+	int thick_x = box->width * DROP_SIDE;
+	int thick_y = box->height * DROP_SIDE;
 	switch (edge) {
 	case WLR_EDGE_TOP:
-		box->height = thickness;
+		box->height = thick_y;
 		break;
 	case WLR_EDGE_LEFT:
-		box->width = thickness;
+		box->width = thick_x;
 		break;
 	case WLR_EDGE_RIGHT:
-		box->x = box->x + box->width - thickness;
-		box->width = thickness;
+		box->x = box->x + box->width - thick_x;
+		box->width = thick_x;
 		break;
 	case WLR_EDGE_BOTTOM:
-		box->y = box->y + box->height - thickness;
-		box->height = thickness;
+		box->y = box->y + box->height - thick_y;
+		box->height = thick_y;
 		break;
 	case WLR_EDGE_NONE:
-		box->x += thickness;
-		box->y += thickness;
-		box->width -= thickness * 2;
-		box->height -= thickness * 2;
+		box->x += thick_x;
+		box->y += thick_y;
+		box->width -= thick_x * 2;
+		box->height -= thick_y * 2;
 		break;
 	}
+}
+
+// Returns whether a shadow is now shown in another place than before.
+static bool show_preview(struct seatop_move_tiling_event *e, bool show) {
+	struct wlr_box *box = &e->drop_box;
+	wlr_scene_node_set_enabled(&e->indicator_rect->node, show);
+	wlr_scene_node_set_enabled(&e->indicator_blur->node, show);
+	if (!show || (e->previewing && e->indicator_rect->node.x == box->x &&
+			e->indicator_rect->node.y == box->y &&
+			e->indicator_rect->width == box->width &&
+			e->indicator_rect->height == box->height)) {
+		e->previewing = show;
+		return false;
+	}
+	e->previewing = true;
+	sway_log(SWAY_DEBUG, "drop preview %d,%d %dx%d",
+			box->x, box->y, box->width, box->height);
+
+	wlr_scene_node_set_position(&e->indicator_rect->node, box->x, box->y);
+	wlr_scene_rect_set_size(e->indicator_rect, box->width, box->height);
+
+	wlr_scene_node_set_position(&e->indicator_blur->node, box->x, box->y);
+	wlr_scene_blur_set_size(e->indicator_blur, box->width, box->height);
+
+	int corner_radius = MIN(e->con->corner_radius,
+			MIN(box->width / 2, box->height / 2));
+	wlr_scene_rect_set_corner_radii(e->indicator_rect,
+			corner_radii_all(corner_radius));
+	wlr_scene_blur_set_corner_radii(e->indicator_blur,
+			corner_radii_all(corner_radius));
+	return true;
 }
 
 static void split_border(double pos, int offset, int len, int n_children,
@@ -155,100 +215,135 @@ static bool split_titlebar(struct sway_node *node, struct sway_container *avoid,
 	return false;
 }
 
-static void update_indicator(struct seatop_move_tiling_event *e, struct wlr_box *box) {
-	wlr_scene_node_set_position(&e->indicator_rect->node, box->x, box->y);
-	wlr_scene_rect_set_size(e->indicator_rect, box->width, box->height);
-
-	wlr_scene_node_set_position(&e->indicator_blur->node, box->x, box->y);
-	wlr_scene_blur_set_size(e->indicator_blur, box->width, box->height);
-
-	int corner_radius = config->corner_radius;
-	if (e->con) {
-		corner_radius = e->con->corner_radius;
-		// The indicator will be shown above a view if the type is of a container,
-		// otherwise it'll be shown above a container border/title bar
-		if (e->target_node && e->target_node->type != N_CONTAINER) {
-			corner_radius += e->con->current.border_thickness;
+// The tiled container at the point in the pending layout: the tab whose title
+// is under it (which may be a split container), or else the visible view.
+// NULL if there is none. The scene is not asked: its boxes may be
+// mid-animation.
+static struct sway_container *container_at_pending(struct sway_seat *seat,
+		struct sway_node *parent, double lx, double ly) {
+	list_t *children = node_get_children(parent);
+	enum sway_container_layout layout = node_get_layout(parent);
+	struct sway_node *active = NULL;
+	if (layout == L_TABBED || layout == L_STACKED) {
+		struct wlr_box box;
+		node_get_box(parent, &box);
+		int title_height = container_titlebar_height();
+		int index = -1;
+		if (layout == L_TABBED && ly < box.y + title_height && box.width > 0) {
+			index = (lx - box.x) * children->length / box.width;
+		} else if (layout == L_STACKED && title_height > 0) {
+			index = (ly - box.y) / title_height;
 		}
+		if (index >= 0 && index < children->length) {
+			return children->items[index];
+		}
+		active = seat_get_active_tiling_child(seat, parent);
 	}
+	for (int i = 0; i < children->length; i++) {
+		struct sway_container *child = children->items[i];
+		struct wlr_box box;
+		node_get_box(&child->node, &box);
+		// Only the shown tab of a tabbed or stacked container can be hit
+		if (active ? &child->node != active :
+				!wlr_box_contains_point(&box, lx, ly)) {
+			continue;
+		}
+		return child->view ? child :
+			container_at_pending(seat, &child->node, lx, ly);
+	}
+	return NULL;
+}
 
-	int corner_radius_real = MIN(corner_radius, MIN(box->width / 2, box->height / 2));
-	wlr_scene_rect_set_corner_radii(e->indicator_rect, corner_radii_all(corner_radius_real));
-	wlr_scene_blur_set_corner_radii(e->indicator_blur, corner_radii_all(corner_radius_real));
+static bool has_title_bar(struct sway_container *con) {
+	enum sway_container_layout layout = container_parent_layout(con);
+	return con->pending.border == B_NORMAL ||
+		layout == L_TABBED || layout == L_STACKED;
 }
 
 static void handle_motion_postthreshold(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 	e->split_target = false;
-	struct wlr_surface *surface = NULL;
-	double sx, sy;
+	e->target_node = NULL;
+	e->target_edge = WLR_EDGE_NONE;
 	struct sway_cursor *cursor = seat->cursor;
-	struct sway_node *node = node_at_coords(seat,
-			cursor->cursor->x, cursor->cursor->y, &surface, &sx, &sy);
 
-	if (!node) {
+	struct wlr_output *wlr_output = wlr_output_layout_output_at(
+			root->output_layout, cursor->cursor->x, cursor->cursor->y);
+	struct sway_output *output =
+		wlr_output ? output_from_wlr_output(wlr_output) : NULL;
+	struct sway_workspace *ws =
+		output ? output_get_active_workspace(output) : NULL;
+	if (!ws || ws->fullscreen || root->fullscreen_global) {
+		return;
+	}
+	struct wlr_box ws_box;
+	workspace_get_box(ws, &ws_box);
+	if (!wlr_box_contains_point(&ws_box,
+				cursor->cursor->x, cursor->cursor->y)) {
 		// Eg. hovered over a layer surface such as swaybar
-		e->target_node = NULL;
-		e->target_edge = WLR_EDGE_NONE;
 		return;
 	}
 
-	if (node->type == N_WORKSPACE) {
-		// Empty workspace
-		e->target_node = node;
-		e->target_edge = WLR_EDGE_NONE;
-
-		struct wlr_box drop_box;
-		workspace_get_box(node->sway_workspace, &drop_box);
-		update_indicator(e, &drop_box);
+	struct sway_container *con = container_at_pending(seat, &ws->node,
+			cursor->cursor->x, cursor->cursor->y);
+	if (!con) {
+		if (ws->tiling->length == 0) {
+			// Empty workspace
+			e->target_node = &ws->node;
+			e->drop_box = ws_box;
+		}
 		return;
 	}
 
-	// Deny moving within own workspace if this is the only child
-	struct sway_container *con = node->sway_container;
-	if (workspace_num_tiling_views(e->con->pending.workspace) == 1 &&
-			con->pending.workspace == e->con->pending.workspace) {
-		e->target_node = NULL;
-		e->target_edge = WLR_EDGE_NONE;
-		return;
-	}
+	struct sway_node *node = &con->node;
+	// The dragged container is not a target, its edges included: the move is
+	// made while the button is down, and from there it would be made again
+	// on every motion. The one exception is the way out of tabs, below.
+	bool own = con == e->con || container_has_ancestor(con, e->con);
 
-	struct wlr_box drop_box = {
-		.x = con->pending.content_x,
-		.y = con->pending.content_y,
-		.width = con->pending.content_width,
-		.height = con->pending.content_height,
-	};
-
-	// Check if the cursor is over a tilebar only if the destination
-	// container is not a descendant of the source container.
-	if (!surface && !container_has_ancestor(con, e->con) &&
-			split_titlebar(node, e->con, cursor->cursor,
-				&drop_box, &e->insert_after_target)) {
-		// Don't allow dropping over the source container's titlebar
-		// to give users a chance to cancel a drag operation.
-		if (con == e->con) {
-			e->target_node = NULL;
-		} else {
+	// Check if the cursor is over a titlebar
+	if (!con->view || (has_title_bar(con) &&
+				cursor->cursor->y < con->pending.content_y)) {
+		// Not the dragged container's own titlebar, which would also read
+		// as the top edge of its tabs
+		if (own) {
+			return;
+		}
+		struct wlr_box title_box;
+		if (split_titlebar(node, e->con, cursor->cursor,
+					&title_box, &e->insert_after_target)) {
 			e->target_node = node;
 			e->split_target = true;
+			e->drop_box = title_box;
+			return;
 		}
-		e->target_edge = WLR_EDGE_NONE;
-		update_indicator(e, &drop_box);
-		return;
+		if (!con->view) {
+			return;
+		}
 	}
 
 	// Traverse the ancestors, trying to find a layout container perpendicular
 	// to the edge. Eg. close to the top or bottom of a horiz layout.
-	int thresh_top = con->pending.content_y + DROP_LAYOUT_BORDER;
+	int band_x = con->pending.content_width * DROP_LAYOUT_BORDER;
+	int band_y = con->pending.content_height * DROP_LAYOUT_BORDER;
+	int thresh_top = con->pending.content_y + band_y;
 	int thresh_bottom = con->pending.content_y +
-		con->pending.content_height - DROP_LAYOUT_BORDER;
-	int thresh_left = con->pending.content_x + DROP_LAYOUT_BORDER;
+		con->pending.content_height - band_y;
+	int thresh_left = con->pending.content_x + band_x;
 	int thresh_right = con->pending.content_x +
-		con->pending.content_width - DROP_LAYOUT_BORDER;
+		con->pending.content_width - band_x;
+	if (own) {
+		// Only the edge of a tabbed or stacked container the dragged one is
+		// in: it takes the dragged one out, and so cannot be made twice.
+		con = e->con;
+	}
 	while (con) {
 		enum wlr_edges edge = WLR_EDGE_NONE;
 		enum sway_container_layout layout = container_parent_layout(con);
+		if (own && layout != L_TABBED && layout != L_STACKED) {
+			con = con->pending.parent;
+			continue;
+		}
 		struct wlr_box box;
 		node_get_box(node_get_parent(&con->node), &box);
 		if (layout == L_HORIZ || layout == L_TABBED) {
@@ -281,60 +376,51 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 				e->target_node = node_get_parent(&e->con->node);
 			}
 			e->target_edge = edge;
-			update_indicator(e, &box);
+			e->drop_box = box;
 			return;
 		}
 		con = con->pending.parent;
 	}
-
-	// Use the hovered view - but we must be over the actual surface
-	con = node->sway_container;
-	if (!con->view || !con->view->surface || node == &e->con->node
-			|| node_has_ancestor(node, &e->con->node)) {
-		e->target_node = NULL;
-		e->target_edge = WLR_EDGE_NONE;
+	if (own) {
 		return;
 	}
 
-	// Find the closest edge
-	size_t thickness = fmin(con->pending.content_width, con->pending.content_height) * 0.3;
-	size_t closest_dist = INT_MAX;
-	size_t dist;
-	e->target_edge = WLR_EDGE_NONE;
-	if ((dist = cursor->cursor->y - con->pending.y) < closest_dist) {
-		closest_dist = dist;
+	// Use the hovered view
+	con = node->sway_container;
+	if (!con->view->surface || con->pending.width <= 0 ||
+			con->pending.height <= 0) {
+		return;
+	}
+
+	// Find the closest edge, each distance as a fraction of the window's
+	// width or height, so that the zones keep the window's proportions
+	double fx = (cursor->cursor->x - con->pending.x) / con->pending.width;
+	double fy = (cursor->cursor->y - con->pending.y) / con->pending.height;
+	double closest = DROP_SIDE;
+	if (fy < closest) {
+		closest = fy;
 		e->target_edge = WLR_EDGE_TOP;
 	}
-	if ((dist = cursor->cursor->x - con->pending.x) < closest_dist) {
-		closest_dist = dist;
+	if (fx < closest) {
+		closest = fx;
 		e->target_edge = WLR_EDGE_LEFT;
 	}
-	if ((dist = con->pending.x + con->pending.width - cursor->cursor->x) < closest_dist) {
-		closest_dist = dist;
+	if (1 - fx < closest) {
+		closest = 1 - fx;
 		e->target_edge = WLR_EDGE_RIGHT;
 	}
-	if ((dist = con->pending.y + con->pending.height - cursor->cursor->y) < closest_dist) {
-		closest_dist = dist;
+	if (1 - fy < closest) {
 		e->target_edge = WLR_EDGE_BOTTOM;
 	}
 
-	if (closest_dist > thickness) {
-		e->target_edge = WLR_EDGE_NONE;
-	}
-
 	e->target_node = node;
-	resize_box(&drop_box, e->target_edge, thickness);
-	update_indicator(e, &drop_box);
-}
-
-static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
-	struct seatop_move_tiling_event *e = seat->seatop_data;
-	if (e->threshold_reached) {
-		handle_motion_postthreshold(seat);
-	} else {
-		handle_motion_prethreshold(seat);
-	}
-	transaction_commit_dirty();
+	e->drop_box = (struct wlr_box){
+		.x = con->pending.content_x,
+		.y = con->pending.content_y,
+		.width = con->pending.content_width,
+		.height = con->pending.content_height,
+	};
+	resize_box(&e->drop_box, e->target_edge);
 }
 
 static bool is_parallel(enum sway_container_layout layout,
@@ -344,13 +430,18 @@ static bool is_parallel(enum sway_container_layout layout,
 	return layout_is_horiz == edge_is_horiz;
 }
 
-static void finalize_move(struct sway_seat *seat) {
+// Move the dragged container to the current target.
+static void apply_move(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
+	sway_log(SWAY_DEBUG, "live move");
 
-	if (!e->target_node) {
-		seatop_begin_default(seat);
-		return;
-	}
+	e->applied = true;
+	e->applied_node = e->target_node;
+	e->applied_edge = e->target_edge;
+	e->applied_split = e->split_target;
+	e->applied_after = e->insert_after_target;
+	e->applied_lx = seat->cursor->cursor->x;
+	e->applied_ly = seat->cursor->cursor->y;
 
 	struct sway_container *con = e->con;
 	struct sway_container *old_parent = con->pending.parent;
@@ -404,6 +495,23 @@ static void finalize_move(struct sway_seat *seat) {
 	if (old_parent) {
 		container_reap_empty(old_parent);
 	}
+	// As the move command does, so that a drag over several targets does not
+	// leave nested splits behind. The target may be freed by this.
+	workspace_squash(old_ws);
+	if (new_ws != old_ws) {
+		workspace_squash(new_ws);
+	}
+	// The squash may have dissolved the dragged container, which ended the
+	// drag and freed e.
+	if (seat->seatop_impl != &seatop_impl) {
+		arrange_workspace(old_ws);
+		if (new_ws != old_ws) {
+			arrange_workspace(new_ws);
+		}
+		transaction_commit_dirty();
+		return;
+	}
+	e->target_node = NULL;
 
 	// This is a bit dirty, but we'll set the dimensions to that of a sibling.
 	// I don't think there's any other way to make it consistent without
@@ -425,6 +533,61 @@ static void finalize_move(struct sway_seat *seat) {
 	}
 
 	transaction_commit_dirty();
+}
+
+// Find the target under the cursor. False if there is none, or it is the one
+// the last move was made to.
+static bool find_new_target(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	handle_motion_postthreshold(seat);
+	return e->target_node && !(e->applied &&
+			e->target_node == e->applied_node &&
+			e->target_edge == e->applied_edge &&
+			e->split_target == e->applied_split &&
+			e->insert_after_target == e->applied_after);
+}
+
+static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	if (!e->threshold_reached) {
+		handle_motion_prethreshold(seat);
+		return;
+	}
+	// Let the layout settle under the cursor after a move
+	if (e->applied && !beyond_threshold(seat, e->applied_lx, e->applied_ly)) {
+		return;
+	}
+	bool found = find_new_target(seat);
+	// The wait starts again when the shadow moves, even if the cursor
+	// hardly did: another zone was picked
+	bool moved = show_preview(e, found);
+	if (!found) {
+		e->resting = false;
+		wl_event_source_timer_update(e->rest_timer, 0);
+	} else if (!e->resting || moved ||
+			beyond_threshold(seat, e->rest_lx, e->rest_ly)) {
+		e->resting = true;
+		e->rest_lx = seat->cursor->cursor->x;
+		e->rest_ly = seat->cursor->cursor->y;
+		wl_event_source_timer_update(e->rest_timer, LIVE_MOVE_DELAY_MS);
+	}
+}
+
+static int handle_rest(void *data) {
+	struct sway_seat *seat = data;
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	e->resting = false;
+	// The target is found again: the layout may have changed meanwhile
+	bool found = find_new_target(seat);
+	show_preview(e, false);
+	if (found) {
+		apply_move(seat);
+	}
+	return 0;
+}
+
+// The moves were made during the drag; releasing only ends it.
+static void finalize_move(struct sway_seat *seat) {
 	seatop_begin_default(seat);
 }
 
@@ -449,6 +612,9 @@ static void handle_unref(struct sway_seat *seat, struct sway_container *con) {
 	if (e->target_node == &con->node) { // Drop target
 		e->target_node = NULL;
 	}
+	if (e->applied_node == &con->node) {
+		e->applied_node = NULL;
+	}
 	if (e->con == con) { // The container being moved
 		seatop_begin_default(seat);
 	}
@@ -471,6 +637,12 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 	if (!e) {
 		return;
 	}
+	e->rest_timer = wl_event_loop_add_timer(server.wl_event_loop,
+			handle_rest, seat);
+	if (!e->rest_timer) {
+		free(e);
+		return;
+	}
 
 	const float *indicator = config->border_colors.focused.indicator;
 	float color[4] = {
@@ -479,19 +651,19 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 		indicator[2] * .5,
 		indicator[3] * .5,
 	};
-
 	e->indicator_blur = wlr_scene_blur_create(seat->scene_tree, 0, 0);
-	if (!e->indicator_blur) {
-		free(e);
-		return;
-	}
-
-	e->indicator_rect = wlr_scene_rect_create(seat->scene_tree, 0, 0, color);
+	e->indicator_rect = e->indicator_blur ?
+		wlr_scene_rect_create(seat->scene_tree, 0, 0, color) : NULL;
 	if (!e->indicator_rect) {
-		wlr_scene_node_destroy(&e->indicator_blur->node);
+		if (e->indicator_blur) {
+			wlr_scene_node_destroy(&e->indicator_blur->node);
+		}
+		wl_event_source_remove(e->rest_timer);
 		free(e);
 		return;
 	}
+	wlr_scene_node_set_enabled(&e->indicator_rect->node, false);
+	wlr_scene_node_set_enabled(&e->indicator_blur->node, false);
 
 	e->con = con;
 	e->ref_lx = seat->cursor->cursor->x;
@@ -499,6 +671,7 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 
 	seat->seatop_impl = &seatop_impl;
 	seat->seatop_data = e;
+	server.live_tiling_drags++;
 
 	container_raise_floating(con);
 	transaction_commit_dirty();
