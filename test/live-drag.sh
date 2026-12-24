@@ -78,6 +78,9 @@ sc_live() {
   [ "$(rect AAAA)" = "$held" ] || no "rect AAAA changed on release: $held, then $(rect AAAA)"
   # While the pointer rests, before the move, a shadow shows where the window will drop.
   grep -B99999 -m1 'live move' "$dir/log" | grep -q 'drop preview' || no "no drop preview was shown before the move"
+  # It rested near BBBB's right edge: the shadow is 30% of BBBB's width, about 766 px.
+  shadow_w="$(grep -B99999 -m1 'live move' "$dir/log" | sed -n 's/.*drop preview [0-9]*,[0-9]* \([0-9]*\)x.*/\1/p' | tail -1)"
+  [ "${shadow_w:-0}" -ge 700 ] && [ "${shadow_w:-0}" -le 800 ] || no "the drop preview is ${shadow_w:-?} px wide, not 30% of the window's width"
   # The pointer crossed two of BBBB's zones on the way; only where it rested counts.
   [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "$(grep -c 'live move' "$dir/log") moves were made, not 1: the pointer only rested once"
 }

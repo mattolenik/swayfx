@@ -13,8 +13,11 @@
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 
-// Thickness of the dropzone when dragging to the edge of a layout container
-#define DROP_LAYOUT_BORDER 30
+// The dropzones of a window, as fractions of its width or height, counted from
+// its edge. The outer one drops at the edge of a layout container around the
+// window, up to the second one drops beside the window, the rest swaps.
+#define DROP_LAYOUT_BORDER 0.1
+#define DROP_SIDE 0.3
 
 // How long the pointer must rest on a target before the move is made, so that
 // a side or the centre of a window can be picked before the layout changes.
@@ -85,28 +88,31 @@ static void handle_motion_prethreshold(struct sway_seat *seat) {
 	}
 }
 
-static void resize_box(struct wlr_box *box, enum wlr_edges edge,
-		int thickness) {
+// Shrink the box to its DROP_SIDE zone at the edge, or to what is left of it
+// in the middle
+static void resize_box(struct wlr_box *box, enum wlr_edges edge) {
+	int thick_x = box->width * DROP_SIDE;
+	int thick_y = box->height * DROP_SIDE;
 	switch (edge) {
 	case WLR_EDGE_TOP:
-		box->height = thickness;
+		box->height = thick_y;
 		break;
 	case WLR_EDGE_LEFT:
-		box->width = thickness;
+		box->width = thick_x;
 		break;
 	case WLR_EDGE_RIGHT:
-		box->x = box->x + box->width - thickness;
-		box->width = thickness;
+		box->x = box->x + box->width - thick_x;
+		box->width = thick_x;
 		break;
 	case WLR_EDGE_BOTTOM:
-		box->y = box->y + box->height - thickness;
-		box->height = thickness;
+		box->y = box->y + box->height - thick_y;
+		box->height = thick_y;
 		break;
 	case WLR_EDGE_NONE:
-		box->x += thickness;
-		box->y += thickness;
-		box->width -= thickness * 2;
-		box->height -= thickness * 2;
+		box->x += thick_x;
+		box->y += thick_y;
+		box->width -= thick_x * 2;
+		box->height -= thick_y * 2;
 		break;
 	}
 }
@@ -316,12 +322,14 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 
 	// Traverse the ancestors, trying to find a layout container perpendicular
 	// to the edge. Eg. close to the top or bottom of a horiz layout.
-	int thresh_top = con->pending.content_y + DROP_LAYOUT_BORDER;
+	int band_x = con->pending.content_width * DROP_LAYOUT_BORDER;
+	int band_y = con->pending.content_height * DROP_LAYOUT_BORDER;
+	int thresh_top = con->pending.content_y + band_y;
 	int thresh_bottom = con->pending.content_y +
-		con->pending.content_height - DROP_LAYOUT_BORDER;
-	int thresh_left = con->pending.content_x + DROP_LAYOUT_BORDER;
+		con->pending.content_height - band_y;
+	int thresh_left = con->pending.content_x + band_x;
 	int thresh_right = con->pending.content_x +
-		con->pending.content_width - DROP_LAYOUT_BORDER;
+		con->pending.content_width - band_x;
 	if (own) {
 		// Only the edge of a tabbed or stacked container the dragged one is
 		// in: it takes the dragged one out, and so cannot be made twice.
@@ -377,34 +385,30 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 
 	// Use the hovered view
 	con = node->sway_container;
-	if (!con->view->surface) {
+	if (!con->view->surface || con->pending.width <= 0 ||
+			con->pending.height <= 0) {
 		return;
 	}
 
-	// Find the closest edge
-	size_t thickness = fmin(con->pending.content_width, con->pending.content_height) * 0.3;
-	size_t closest_dist = INT_MAX;
-	size_t dist;
-	e->target_edge = WLR_EDGE_NONE;
-	if ((dist = cursor->cursor->y - con->pending.y) < closest_dist) {
-		closest_dist = dist;
+	// Find the closest edge, each distance as a fraction of the window's
+	// width or height, so that the zones keep the window's proportions
+	double fx = (cursor->cursor->x - con->pending.x) / con->pending.width;
+	double fy = (cursor->cursor->y - con->pending.y) / con->pending.height;
+	double closest = DROP_SIDE;
+	if (fy < closest) {
+		closest = fy;
 		e->target_edge = WLR_EDGE_TOP;
 	}
-	if ((dist = cursor->cursor->x - con->pending.x) < closest_dist) {
-		closest_dist = dist;
+	if (fx < closest) {
+		closest = fx;
 		e->target_edge = WLR_EDGE_LEFT;
 	}
-	if ((dist = con->pending.x + con->pending.width - cursor->cursor->x) < closest_dist) {
-		closest_dist = dist;
+	if (1 - fx < closest) {
+		closest = 1 - fx;
 		e->target_edge = WLR_EDGE_RIGHT;
 	}
-	if ((dist = con->pending.y + con->pending.height - cursor->cursor->y) < closest_dist) {
-		closest_dist = dist;
+	if (1 - fy < closest) {
 		e->target_edge = WLR_EDGE_BOTTOM;
-	}
-
-	if (closest_dist > thickness) {
-		e->target_edge = WLR_EDGE_NONE;
 	}
 
 	e->target_node = node;
@@ -414,7 +418,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		.width = con->pending.content_width,
 		.height = con->pending.content_height,
 	};
-	resize_box(&e->drop_box, e->target_edge, thickness);
+	resize_box(&e->drop_box, e->target_edge);
 }
 
 static bool is_parallel(enum sway_container_layout layout,
