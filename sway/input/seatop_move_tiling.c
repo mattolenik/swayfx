@@ -37,6 +37,8 @@ struct seatop_move_tiling_event {
 	double applied_lx, applied_ly; // cursor's x/y when it was made
 };
 
+static const struct sway_seatop_impl seatop_impl;
+
 static void handle_end(struct sway_seat *seat) {
 	server.live_tiling_drags--;
 }
@@ -132,14 +134,30 @@ static bool split_titlebar(struct sway_node *node, struct sway_container *avoid,
 	return false;
 }
 
-// The visible tiled view whose pending box contains the point, or NULL.
-// The scene is not asked: its boxes may be mid-animation.
-static struct sway_container *view_at_pending(struct sway_seat *seat,
+// The tiled container at the point in the pending layout: the tab whose title
+// is under it (which may be a split container), or else the visible view.
+// NULL if there is none. The scene is not asked: its boxes may be
+// mid-animation.
+static struct sway_container *container_at_pending(struct sway_seat *seat,
 		struct sway_node *parent, double lx, double ly) {
 	list_t *children = node_get_children(parent);
 	enum sway_container_layout layout = node_get_layout(parent);
-	struct sway_node *active = layout == L_TABBED || layout == L_STACKED ?
-		seat_get_active_tiling_child(seat, parent) : NULL;
+	struct sway_node *active = NULL;
+	if (layout == L_TABBED || layout == L_STACKED) {
+		struct wlr_box box;
+		node_get_box(parent, &box);
+		int title_height = container_titlebar_height();
+		int index = -1;
+		if (layout == L_TABBED && ly < box.y + title_height && box.width > 0) {
+			index = (lx - box.x) * children->length / box.width;
+		} else if (layout == L_STACKED && title_height > 0) {
+			index = (ly - box.y) / title_height;
+		}
+		if (index >= 0 && index < children->length) {
+			return children->items[index];
+		}
+		active = seat_get_active_tiling_child(seat, parent);
+	}
 	for (int i = 0; i < children->length; i++) {
 		struct sway_container *child = children->items[i];
 		struct wlr_box box;
@@ -149,7 +167,8 @@ static struct sway_container *view_at_pending(struct sway_seat *seat,
 				!wlr_box_contains_point(&box, lx, ly)) {
 			continue;
 		}
-		return child->view ? child : view_at_pending(seat, &child->node, lx, ly);
+		return child->view ? child :
+			container_at_pending(seat, &child->node, lx, ly);
 	}
 	return NULL;
 }
@@ -184,7 +203,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		return;
 	}
 
-	struct sway_container *con = view_at_pending(seat, &ws->node,
+	struct sway_container *con = container_at_pending(seat, &ws->node,
 			cursor->cursor->x, cursor->cursor->y);
 	if (!con) {
 		if (ws->tiling->length == 0) {
@@ -194,22 +213,30 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		return;
 	}
 
-	// The dragged container is never a target, its edges included: the move
-	// is made while the button is down, and from there it would be made
-	// again on every motion.
-	if (con == e->con || container_has_ancestor(con, e->con)) {
-		return;
-	}
 	struct sway_node *node = &con->node;
+	// The dragged container is not a target, its edges included: the move is
+	// made while the button is down, and from there it would be made again
+	// on every motion. The one exception is the way out of tabs, below.
+	bool own = con == e->con || container_has_ancestor(con, e->con);
 
 	// Check if the cursor is over a titlebar
-	struct wlr_box title_box;
-	if (has_title_bar(con) && cursor->cursor->y < con->pending.content_y &&
-			split_titlebar(node, e->con, cursor->cursor,
-				&title_box, &e->insert_after_target)) {
-		e->target_node = node;
-		e->split_target = true;
-		return;
+	if (!con->view || (has_title_bar(con) &&
+				cursor->cursor->y < con->pending.content_y)) {
+		// Not the dragged container's own titlebar, which would also read
+		// as the top edge of its tabs
+		if (own) {
+			return;
+		}
+		struct wlr_box title_box;
+		if (split_titlebar(node, e->con, cursor->cursor,
+					&title_box, &e->insert_after_target)) {
+			e->target_node = node;
+			e->split_target = true;
+			return;
+		}
+		if (!con->view) {
+			return;
+		}
 	}
 
 	// Traverse the ancestors, trying to find a layout container perpendicular
@@ -220,9 +247,18 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 	int thresh_left = con->pending.content_x + DROP_LAYOUT_BORDER;
 	int thresh_right = con->pending.content_x +
 		con->pending.content_width - DROP_LAYOUT_BORDER;
+	if (own) {
+		// Only the edge of a tabbed or stacked container the dragged one is
+		// in: it takes the dragged one out, and so cannot be made twice.
+		con = e->con;
+	}
 	while (con) {
 		enum wlr_edges edge = WLR_EDGE_NONE;
 		enum sway_container_layout layout = container_parent_layout(con);
+		if (own && layout != L_TABBED && layout != L_STACKED) {
+			con = con->pending.parent;
+			continue;
+		}
 		struct wlr_box box;
 		node_get_box(node_get_parent(&con->node), &box);
 		if (layout == L_HORIZ || layout == L_TABBED) {
@@ -258,6 +294,9 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 			return;
 		}
 		con = con->pending.parent;
+	}
+	if (own) {
+		return;
 	}
 
 	// Use the hovered view
@@ -372,6 +411,16 @@ static void apply_move(struct sway_seat *seat) {
 	workspace_squash(old_ws);
 	if (new_ws != old_ws) {
 		workspace_squash(new_ws);
+	}
+	// The squash may have dissolved the dragged container, which ended the
+	// drag and freed e.
+	if (seat->seatop_impl != &seatop_impl) {
+		arrange_workspace(old_ws);
+		if (new_ws != old_ws) {
+			arrange_workspace(new_ws);
+		}
+		transaction_commit_dirty();
+		return;
 	}
 	e->target_node = NULL;
 

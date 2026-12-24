@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait ...]
+# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs ...]
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
@@ -112,9 +112,58 @@ sc_nowait() {
   wait "$drag_pid"
 }
 
+term() {
+  alacritty --title "$1" -e sleep 600 >/dev/null 2>&1 &
+  last=$!
+  pids="$pids $last"
+  sleep 1
+}
+
+# The left column becomes tabs [AAAA, H[V[DDDD, EEEE]]]: a split container that the squash
+# dissolves once it is moved. Dragged by its tab title, that ends the drag from inside the move.
+sc_squash() {
+  swaymsg '[title="^AAAA$"] focus, split h, layout tabbed' >/dev/null
+  term CCCC
+  c=$last
+  swaymsg '[title="^CCCC$"] focus, split h' >/dev/null
+  term DDDD
+  swaymsg '[title="^DDDD$"] focus, split v' >/dev/null
+  term EEEE
+  kill "$c"
+  sleep 0.5
+  drag 1900 3800 10 1430
+  sleep 1
+  swaymsg -t get_version >/dev/null || no "sway is gone"
+  wait "$drag_pid" || no "the pointer lost its sway"
+  [ "$(order | wc -w)" = 4 ] || no "windows are '$(order)'"
+}
+
+# A tabbed workspace: the band under the tab bar is the way out of the tabs.
+sc_tabout() {
+  swaymsg '[title="^AAAA$"] focus, layout tabbed' >/dev/null
+  sleep 0.3
+  drag 1000 1000 10 50
+  sleep 1
+  a_rect="$(rect AAAA)" b_rect="$(rect BBBB)"
+  wait "$drag_pid"
+  set -- $a_rect $b_rect
+  [ "$4" -lt 1000 ] && [ "$6" -gt "$2" ] || no "AAAA was not pulled out above the tabs: AAAA $a_rect, BBBB $b_rect"
+}
+
+# Dragging a tab along the tab bar reorders the tabs.
+sc_tabs() {
+  swaymsg '[title="^AAAA$"] focus, layout tabbed' >/dev/null
+  sleep 0.3
+  drag 1000 4000 10 10
+  sleep 1
+  [ "$(order)" = "BBBB AAAA" ] || no "tabs are '$(order)' while the button is down"
+  wait "$drag_pid"
+  [ "$(order)" = "BBBB AAAA" ] || no "tabs are '$(order)' after release"
+}
+
 failed=0
-for s in ${*:-live corner close nowait}; do
-  case "$s" in live | corner | close | nowait) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-live corner close nowait squash tabout tabs}; do
+  case "$s" in live | corner | close | nowait | squash | tabout | tabs) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
