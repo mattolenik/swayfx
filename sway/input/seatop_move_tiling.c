@@ -7,6 +7,7 @@
 #include "sway/input/seat.h"
 #include "sway/ipc-server.h"
 #include "sway/output.h"
+#include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/node.h"
 #include "sway/tree/view.h"
@@ -35,6 +36,10 @@ struct seatop_move_tiling_event {
 	bool applied_after;
 	double applied_lx, applied_ly; // cursor's x/y when it was made
 };
+
+static void handle_end(struct sway_seat *seat) {
+	server.live_tiling_drags--;
+}
 
 // The cursor's distance from (lx, ly) exceeds tiling_drag_threshold.
 static bool beyond_threshold(struct sway_seat *seat, double lx, double ly) {
@@ -452,6 +457,7 @@ static const struct sway_seatop_impl seatop_impl = {
 	.pointer_motion = handle_pointer_motion,
 	.tablet_tool_tip = handle_tablet_tool_tip,
 	.unref = handle_unref,
+	.end = handle_end,
 };
 
 void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
@@ -470,6 +476,7 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 
 	seat->seatop_impl = &seatop_impl;
 	seat->seatop_data = e;
+	server.live_tiling_drags++;
 
 	container_raise_floating(con);
 	transaction_commit_dirty();

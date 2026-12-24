@@ -136,6 +136,10 @@ struct sway_server {
 	// regardless of readiness.
 	size_t txn_timeout_ms;
 
+	// Tiling drags in progress. While there is one, a transaction is applied
+	// without waiting for views: the layout follows the pointer.
+	int live_tiling_drags;
+
 	// Stores a transaction after it has been committed, but is waiting for
 	// views to ack the new dimensions before being applied. A queued
 	// transaction is frozen and must not have new instructions added to it.

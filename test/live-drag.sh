@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close ...]
+# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait ...]
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
@@ -96,9 +96,22 @@ sc_close() {
   [ "$(order)" = "AAAA" ] || no "windows are '$(order)'"
 }
 
+# BBBB is frozen and the drag ends in its bottom edge band, which puts AAAA under the whole
+# row and so doubles BBBB's width: a layout change that must not wait for BBBB to redraw.
+sc_nowait() {
+  kill -STOP "$b"
+  drag 2500 2620 10 1430
+  sleep 1
+  [ "$(order)" = "BBBB AAAA" ] || no "windows are '$(order)' while the button is down"
+  case "$(rect BBBB)" in *" 5120 "*) ;; *) no "rect BBBB is $(rect BBBB), not 5120 wide" ;; esac
+  ! grep -q 'timed out' "$dir/log" || no "a layout change waited for the frozen window: $(grep -m1 'timed out' "$dir/log")"
+  kill -CONT "$b"
+  wait "$drag_pid"
+}
+
 failed=0
-for s in ${*:-live corner close}; do
-  case "$s" in live | corner | close) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-live corner close nowait}; do
+  case "$s" in live | corner | close | nowait) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"

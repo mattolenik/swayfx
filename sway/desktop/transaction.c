@@ -1253,7 +1253,7 @@ static void transaction_commit(struct sway_transaction *transaction) {
 	if (debug.txn_timings) {
 		clock_gettime(CLOCK_MONOTONIC, &transaction->commit_time);
 	}
-	if (debug.noatomic) {
+	if (debug.noatomic || server.live_tiling_drags > 0) {
 		transaction->num_waiting = 0;
 	} else if (debug.txn_wait) {
 		// Force the transaction to time out even if all views are ready.
