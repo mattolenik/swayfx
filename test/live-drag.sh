@@ -3,6 +3,8 @@
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
+# ANIM_MS sets animation_duration_ms (default 0); SHOT_DIR, if set, gets a grim screenshot per
+# scenario, taken while the button is down.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sway_bin="${SWAY:-$here/build/sway/sway}"
@@ -28,7 +30,7 @@ xwayland disable
 output HEADLESS-1 mode 5120x1440 pos 0 0
 swaybg_command -
 default_border normal
-animation_duration_ms 0
+animation_duration_ms ${ANIM_MS:-0}
 exec sh -c 'printf "export XDG_RUNTIME_DIR=%s WAYLAND_DISPLAY=%s SWAYSOCK=%s\\n" "\$XDG_RUNTIME_DIR" "\$WAYLAND_DISPLAY" "\$SWAYSOCK" >$dir/env.tmp && mv $dir/env.tmp $dir/env'
 EOF
   XDG_RUNTIME_DIR="$dir/run" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
@@ -60,6 +62,7 @@ rect() {
 drag() {
   CLICK_HOLD_MS=1500 "$click" drag "$@" &
   drag_pid=$!
+  [ -z "${SHOT_DIR:-}" ] || { sleep 0.9 && grim "$SHOT_DIR/$s.png"; } &
 }
 no() { echo "  $*"; ok=1; }
 
