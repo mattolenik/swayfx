@@ -16,6 +16,10 @@
 // Thickness of the dropzone when dragging to the edge of a layout container
 #define DROP_LAYOUT_BORDER 30
 
+// How long the pointer must rest on a target before the move is made, so that
+// a side or the centre of a window can be picked before the layout changes.
+#define LIVE_MOVE_DELAY_MS 200
+
 // Thickness of indicator when dropping onto a titlebar.  This should be a
 // multiple of 2.
 #define DROP_SPLIT_INDICATOR 10
@@ -35,11 +39,17 @@ struct seatop_move_tiling_event {
 	bool applied_split;
 	bool applied_after;
 	double applied_lx, applied_ly; // cursor's x/y when it was made
+	// Fires when the cursor has rested near rest_lx/ly for LIVE_MOVE_DELAY_MS
+	struct wl_event_source *rest_timer;
+	bool resting;
+	double rest_lx, rest_ly;
 };
 
 static const struct sway_seatop_impl seatop_impl;
 
 static void handle_end(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	wl_event_source_remove(e->rest_timer);
 	server.live_tiling_drags--;
 }
 
@@ -446,6 +456,18 @@ static void apply_move(struct sway_seat *seat) {
 	transaction_commit_dirty();
 }
 
+// Find the target under the cursor. False if there is none, or it is the one
+// the last move was made to.
+static bool find_new_target(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	handle_motion_postthreshold(seat);
+	return e->target_node && !(e->applied &&
+			e->target_node == e->applied_node &&
+			e->target_edge == e->applied_edge &&
+			e->split_target == e->applied_split &&
+			e->insert_after_target == e->applied_after);
+}
+
 static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 	if (!e->threshold_reached) {
@@ -456,15 +478,26 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	if (e->applied && !beyond_threshold(seat, e->applied_lx, e->applied_ly)) {
 		return;
 	}
-	handle_motion_postthreshold(seat);
-	if (!e->target_node || (e->applied &&
-			e->target_node == e->applied_node &&
-			e->target_edge == e->applied_edge &&
-			e->split_target == e->applied_split &&
-			e->insert_after_target == e->applied_after)) {
-		return;
+	if (!find_new_target(seat)) {
+		e->resting = false;
+		wl_event_source_timer_update(e->rest_timer, 0);
+	} else if (!e->resting || beyond_threshold(seat, e->rest_lx, e->rest_ly)) {
+		e->resting = true;
+		e->rest_lx = seat->cursor->cursor->x;
+		e->rest_ly = seat->cursor->cursor->y;
+		wl_event_source_timer_update(e->rest_timer, LIVE_MOVE_DELAY_MS);
 	}
-	apply_move(seat);
+}
+
+static int handle_rest(void *data) {
+	struct sway_seat *seat = data;
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	e->resting = false;
+	// The target is found again: the layout may have changed meanwhile
+	if (find_new_target(seat)) {
+		apply_move(seat);
+	}
+	return 0;
 }
 
 // The moves were made during the drag; releasing only ends it.
@@ -516,6 +549,12 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 	struct seatop_move_tiling_event *e =
 		calloc(1, sizeof(struct seatop_move_tiling_event));
 	if (!e) {
+		return;
+	}
+	e->rest_timer = wl_event_loop_add_timer(server.wl_event_loop,
+			handle_rest, seat);
+	if (!e->rest_timer) {
+		free(e);
 		return;
 	}
 

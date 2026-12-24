@@ -59,6 +59,7 @@ rect() {
     '.. | select(.pid? != null and .name == $n) | .rect | "\(.x) \(.y) \(.width) \(.height)"'
 }
 # The helper waits 300 ms, moves in ten steps over 200 ms, then holds the button for 1.5 s.
+# A move is made 200 ms after the pointer comes to rest on a target.
 drag() {
   CLICK_HOLD_MS=1500 "$click" drag "$@" &
   drag_pid=$!
@@ -69,19 +70,21 @@ no() { echo "  $*"; ok=1; }
 sc_live() {
   before="$(rect AAAA)"
   drag 1000 5000 10 700
-  sleep 1
+  sleep 1.2
   held="$(rect AAAA)"
   wait "$drag_pid"
   sleep 0.3
   [ "$held" != "$before" ] || no "rect AAAA is unchanged while the button is down ($held)"
   [ "$(rect AAAA)" = "$held" ] || no "rect AAAA changed on release: $held, then $(rect AAAA)"
+  # The pointer crossed two of BBBB's zones on the way; only where it rested counts.
+  [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "$(grep -c 'live move' "$dir/log") moves were made, not 1: the pointer only rested once"
 }
 
 # Inside the dragged window's own top-left corner, where its two edge bands overlap.
 sc_corner() {
   before="$(rect AAAA)"
   drag 60 5 10 10
-  sleep 1
+  sleep 1.2
   ! grep -q 'live move' "$dir/log" || no "the layout changed with the pointer over the dragged window"
   [ "$(rect AAAA)" = "$before" ] || no "rect AAAA changed: $before, then $(rect AAAA)"
   wait "$drag_pid"
@@ -90,7 +93,7 @@ sc_corner() {
 
 sc_close() {
   drag 1000 5000 10 700
-  sleep 0.8
+  sleep 1
   kill "$b"
   sleep 0.2
   swaymsg -t get_version >/dev/null || no "sway is gone after the target closed"
@@ -104,7 +107,7 @@ sc_close() {
 sc_nowait() {
   kill -STOP "$b"
   drag 2500 2620 10 1430
-  sleep 1
+  sleep 1.2
   [ "$(order)" = "BBBB AAAA" ] || no "windows are '$(order)' while the button is down"
   case "$(rect BBBB)" in *" 5120 "*) ;; *) no "rect BBBB is $(rect BBBB), not 5120 wide" ;; esac
   ! grep -q 'timed out' "$dir/log" || no "a layout change waited for the frozen window: $(grep -m1 'timed out' "$dir/log")"
@@ -132,7 +135,7 @@ sc_squash() {
   kill "$c"
   sleep 0.5
   drag 1900 3800 10 1430
-  sleep 1
+  sleep 1.2
   swaymsg -t get_version >/dev/null || no "sway is gone"
   wait "$drag_pid" || no "the pointer lost its sway"
   [ "$(order | wc -w)" = 4 ] || no "windows are '$(order)'"
@@ -143,7 +146,7 @@ sc_tabout() {
   swaymsg '[title="^AAAA$"] focus, layout tabbed' >/dev/null
   sleep 0.3
   drag 1000 1000 10 50
-  sleep 1
+  sleep 1.2
   a_rect="$(rect AAAA)" b_rect="$(rect BBBB)"
   wait "$drag_pid"
   set -- $a_rect $b_rect
@@ -155,7 +158,7 @@ sc_tabs() {
   swaymsg '[title="^AAAA$"] focus, layout tabbed' >/dev/null
   sleep 0.3
   drag 1000 4000 10 10
-  sleep 1
+  sleep 1.2
   [ "$(order)" = "BBBB AAAA" ] || no "tabs are '$(order)' while the button is down"
   wait "$drag_pid"
   [ "$(order)" = "BBBB AAAA" ] || no "tabs are '$(order)' after release"
