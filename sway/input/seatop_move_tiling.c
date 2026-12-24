@@ -117,7 +117,8 @@ static void resize_box(struct wlr_box *box, enum wlr_edges edge) {
 	}
 }
 
-static void show_preview(struct seatop_move_tiling_event *e, bool show) {
+// Returns whether a shadow is now shown in another place than before.
+static bool show_preview(struct seatop_move_tiling_event *e, bool show) {
 	struct wlr_box *box = &e->drop_box;
 	wlr_scene_node_set_enabled(&e->indicator_rect->node, show);
 	wlr_scene_node_set_enabled(&e->indicator_blur->node, show);
@@ -126,7 +127,7 @@ static void show_preview(struct seatop_move_tiling_event *e, bool show) {
 			e->indicator_rect->width == box->width &&
 			e->indicator_rect->height == box->height)) {
 		e->previewing = show;
-		return;
+		return false;
 	}
 	e->previewing = true;
 	sway_log(SWAY_DEBUG, "drop preview %d,%d %dx%d",
@@ -144,6 +145,7 @@ static void show_preview(struct seatop_move_tiling_event *e, bool show) {
 			corner_radii_all(corner_radius));
 	wlr_scene_blur_set_corner_radii(e->indicator_blur,
 			corner_radii_all(corner_radius));
+	return true;
 }
 
 static void split_border(double pos, int offset, int len, int n_children,
@@ -556,11 +558,14 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 		return;
 	}
 	bool found = find_new_target(seat);
-	show_preview(e, found);
+	// The wait starts again when the shadow moves, even if the cursor
+	// hardly did: another zone was picked
+	bool moved = show_preview(e, found);
 	if (!found) {
 		e->resting = false;
 		wl_event_source_timer_update(e->rest_timer, 0);
-	} else if (!e->resting || beyond_threshold(seat, e->rest_lx, e->rest_ly)) {
+	} else if (!e->resting || moved ||
+			beyond_threshold(seat, e->rest_lx, e->rest_ly)) {
 		e->resting = true;
 		e->rest_lx = seat->cursor->cursor->x;
 		e->rest_ly = seat->cursor->cursor->y;

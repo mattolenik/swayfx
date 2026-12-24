@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs ...]
+# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs|zone ...]
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
@@ -169,9 +169,23 @@ sc_tabs() {
   [ "$(order)" = "BBBB AAAA" ] || no "tabs are '$(order)' after release"
 }
 
+# A short diagonal from AAAA's title bar: it reaches BBBB's title bar at the seventh step, stays
+# on it for two more, and on the last step, 7 px from the seventh and so still at rest, crosses
+# into BBBB's top band. The 200 ms count from that change of zone, not from the seventh step.
+sc_zone() {
+  drag 2553 2564 10 27
+  sleep 1.2
+  ms() { sed -n 's/^\([0-9]*\):\([0-9]*\):\([0-9]*\)\.\([0-9]*\) .*/\1 \2 \3 \4/p' | awk '{ print (($1 * 60 + $2) * 60 + $3) * 1000 + $4 }'; }
+  [ "$(grep -c 'drop preview' "$dir/log")" = 2 ] || no "$(grep -c 'drop preview' "$dir/log") drop previews, not the title bar's and then the band's"
+  shown="$(grep 'drop preview' "$dir/log" | tail -1 | ms)"
+  moved="$(grep -m1 'live move' "$dir/log" | ms)"
+  [ -n "$moved" ] && [ $((moved - shown)) -ge 180 ] || no "the move came $((${moved:-0} - ${shown:-0})) ms after the zone changed, not 200"
+  wait "$drag_pid"
+}
+
 failed=0
-for s in ${*:-live corner close nowait squash tabout tabs}; do
-  case "$s" in live | corner | close | nowait | squash | tabout | tabs) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-live corner close nowait squash tabout tabs zone}; do
+  case "$s" in live | corner | close | nowait | squash | tabout | tabs | zone) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
