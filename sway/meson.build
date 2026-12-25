@@ -34,6 +34,7 @@ sway_sources = files(
 	'input/seatop_move_floating.c',
 	'input/seatop_move_tiling.c',
 	'input/seatop_resize_floating.c',
+	'input/seatop_resize_divider.c',
 	'input/seatop_resize_tiling.c',
 	'input/switch.c',
 	'input/tablet.c',
