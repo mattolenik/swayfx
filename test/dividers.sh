@@ -1,9 +1,9 @@
 #!/bin/sh
-# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer ...]
+# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale ...]
 # Each scenario runs the built sway headless on a 5120x1440 output with no borders and, set at
 # runtime, 16 px inner gaps (sway puts the inner gap at the workspace's edges too, so the
 # windows span 16..5104 by 16..1424), and drags in the gaps with the left button through a
-# virtual pointer. Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
+# virtual pointer. Needs alacritty, jq, swaylock, and rustop's click helper (statusbar/examples/click.rs, built).
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sway_bin="${SWAY:-$here/build/sway/sway}"
@@ -149,9 +149,40 @@ sc_outer() {
   swaymsg -t get_version >/dev/null || no "sway is gone"
 }
 
+# A lock screen whose locker has died shows no surface: a press there must not reach the gaps.
+sc_locked() {
+  swaylock -c 000000 >/dev/null 2>&1 &
+  locker=$!
+  sleep 1
+  kill -9 $locker
+  wait $locker 2>/dev/null || true
+  sleep 0.3
+  drag 2560 700 2860 700
+  is "AAAA's width after a drag on the lock screen" "$(get AAAA width)" 2536
+}
+
+# AAAA | BBBB | CCCC. BBBB leaves for another workspace while the gap beside it is held: the
+# drag is over, and a later move of the pointer resizes nothing.
+sc_stale() {
+  open CCCC
+  gx=$(($(get AAAA x) + $(get AAAA width) + 8))
+  CLICK_HOLD_MS=1500 "$click" drag "$gx" $((gx + 100)) 700 &
+  held=$!
+  sleep 0.7
+  sm '[title="^BBBB$"] move container to workspace 2'
+  sleep 0.3
+  aw="$(get AAAA width)"
+  # a second pointer: its motion reaches the drag, its right button does not end it
+  "$click" $((gx + 160)) 700 right
+  sleep 0.3
+  is "AAAA's width after BBBB left in the middle of the drag" "$(get AAAA width)" "$aw"
+  wait $held
+  swaymsg -t get_version >/dev/null || no "sway is gone"
+}
+
 failed=0
-for s in ${*:-pair shadow column vertex tee outer}; do
-  case "$s" in pair | shadow | column | vertex | tee | outer) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-pair shadow column vertex tee outer locked stale}; do
+  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"

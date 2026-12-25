@@ -5,6 +5,7 @@
 #include "sway/input/cursor.h"
 #include "sway/input/seat.h"
 #include "sway/output.h"
+#include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/node.h"
@@ -100,8 +101,10 @@ static int dividers_at_cursor(struct sway_seat *seat, struct divider *out) {
 		wlr_output ? output_from_wlr_output(wlr_output) : NULL;
 	struct sway_workspace *ws =
 		output ? output_get_active_workspace(output) : NULL;
+	// A lock screen can be without a surface (its locker died): nothing
+	// behind it may be reached
 	if (!ws || ws->fullscreen || root->fullscreen_global ||
-			ws->gaps_inner <= 0) {
+			ws->gaps_inner <= 0 || server.session_lock.lock) {
 		return 0;
 	}
 
@@ -162,8 +165,25 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 	}
 }
 
+// Whether con and sib are still neighbours in a split of the divider's
+// direction. A command can change the tree under a drag.
+static bool divider_intact(struct divider *d) {
+	list_t *siblings = container_get_siblings(d->con);
+	int i = siblings ? list_find(siblings, d->con) : -1;
+	return i >= 0 && i + 1 < siblings->length &&
+		siblings->items[i + 1] == d->sib &&
+		container_parent_layout(d->con) == (d->horiz ? L_HORIZ : L_VERT);
+}
+
 static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	struct seatop_resize_divider_event *e = seat->seatop_data;
+	for (int i = 0; i < e->count; i++) {
+		if (!divider_intact(&e->dividers[i])) {
+			// container_resize_tiled would move some other boundary
+			seatop_begin_default(seat);
+			return;
+		}
+	}
 	for (int i = 0; i < e->count; i++) {
 		struct divider *d = &e->dividers[i];
 		int moved = d->horiz ? seat->cursor->cursor->x - e->ref_lx :
