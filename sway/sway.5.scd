@@ -725,8 +725,10 @@ The default colors are:
 	The color to dim inactive urgent windows with. Example color: #900000FF
 
 *shadows* enable|disable
-	Sets whether or not shadows should be drawn. Can also be set per
-	window with *for_window*.
+	Sets whether or not shadows should be drawn. Without criteria this
+	applies to every window, open or opened later. With criteria, or from
+	_for_window_, it applies to the matching windows only, until the next
+	_shadows_ without criteria or the next reload.
 
 *shadows_on_csd* enable|disable
 	Adjusts if shadows should be drawn on windows that draw their own
@@ -746,8 +748,10 @@ The default colors are:
 	Offset all box shadows by the given value.
 
 *blur* enable|disable
-	Sets whether blur should be drawn. Can also be set per window with
-	*for_window*.
+	Sets whether blur should be drawn. Without criteria this applies to
+	every window, open or opened later. With criteria, or from
+	_for_window_, it applies to the matching windows only, until the next
+	_blur_ without criteria or the next reload.
 
 *blur_xray* enable|disable
 	Sets whether blur should only display the background.

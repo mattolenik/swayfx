@@ -2,6 +2,7 @@
 #include "log.h"
 #include "sway/commands.h"
 #include "sway/config.h"
+#include "sway/tree/arrange.h"
 
 struct cmd_results *cmd_shadow_offset(int argc, char **argv) {
 	struct cmd_results *error = NULL;
@@ -21,6 +22,8 @@ struct cmd_results *cmd_shadow_offset(int argc, char **argv) {
 
 	config->shadow_offset_x = offset_x;
 	config->shadow_offset_y = offset_y;
+
+	arrange_root();
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
