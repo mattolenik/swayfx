@@ -3,6 +3,7 @@
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/util/edges.h>
 #include "sway/commands.h"
+#include "sway/config.h"
 #include "sway/desktop/transaction.h"
 #include "sway/input/cursor.h"
 #include "sway/input/seat.h"
@@ -222,6 +223,10 @@ static struct wlr_box divider_gap(struct divider *d) {
 // Show the hint for these dividers, which meet at one point if they are of
 // both directions; with none, hide it.
 static void hint_show(struct divider *dividers, int count) {
+	// Asked to hide before the config is loaded, when the first seat is made
+	if (count && !config->divider_hint) {
+		count = 0;
+	}
 	if (!hint.tree && (!count || !hint_create())) {
 		return;
 	}

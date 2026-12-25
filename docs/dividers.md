@@ -32,7 +32,10 @@ of the gap wide and 70% of the divider long. Where dividers meet, each gets a li
 point instead, 200 px long in each direction it runs: a T or a +. The lines follow the
 dividers during a drag and fade out when the pointer leaves.
 
-There are no new commands and no new settings. The dividers are the inner gaps:
+`divider_hint enable|disable` turns the lines on or off, in the config or over IPC; the gaps drag
+either way. It is on by default.
+
+There are no other commands or settings. The dividers are the inner gaps:
 `swaymsg gaps inner all set 16` turns them on for every open workspace, `gaps inner all set 0`
 turns them off. A workspace without inner gaps, or one showing a fullscreen window, has none.
 Windows keep their shadows: a shadow over a gap does not block the drag.
@@ -48,7 +51,7 @@ Windows keep their shadows: a shadow over a gap does not block the drag.
 
 ## Test
 
-`test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin ...]` runs the built sway headless, with
+`test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]` runs the built sway headless, with
 a runtime directory of its own, sets the gaps at runtime, drags with a virtual pointer and
 compares window sizes. It needs `alacritty`, `jq`, `grim`, `swaylock`, and the click helper built from
 `statusbar/examples/click.rs` in rustop (`RUSTOP` names the checkout if it is not

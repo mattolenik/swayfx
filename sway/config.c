@@ -290,6 +290,7 @@ static void config_defaults(struct sway_config *config) {
 	config->tiling_drag = true;
 	config->tiling_drag_threshold = 9;
 	config->tiling_drag_delay = 400;
+	config->divider_hint = true;
 	config->primary_selection = true;
 
 	config->smart_gaps = SMART_GAPS_OFF;

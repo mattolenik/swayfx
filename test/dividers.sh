@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin ...]
+# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]
 # Each scenario runs the built sway headless on a 5120x1440 output with no borders and, set at
 # runtime, 16 px inner gaps (sway puts the inner gap at the workspace's edges too, so the
 # windows span 16..5104 by 16..1424), and drags in the gaps with the left button through a
@@ -240,9 +240,24 @@ sc_tjoin() {
   [ "$(px 2555 719)" = "$dark" ] || no "left of the column gap's line is $(px 2555 719): a +, not a T"
 }
 
+# divider_hint disable: no line under the pointer, and the gap still drags. enable: it is back.
+sc_nohint() {
+  dark="$(px 2560 720)"
+  swaymsg divider_hint disable >/dev/null 2>&1 || no "divider_hint disable was refused"
+  "$click" 2560 720
+  sleep 0.5
+  [ "$(px 2560 720)" = "$dark" ] || no "the line shows with divider_hint disabled: $(px 2560 720)"
+  drag 2560 700 2860 700
+  is "AAAA's width after a drag with the hint off" "$(get AAAA width)" 2836
+  sm divider_hint enable
+  "$click" 2860 720
+  sleep 0.5
+  lit "the gap under the pointer, with the hint enabled again" 2860 720 "$dark"
+}
+
 failed=0
-for s in ${*:-pair shadow column vertex tee outer locked stale hint plus tjoin}; do
-  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale | hint | plus | tjoin) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-pair shadow column vertex tee outer locked stale hint plus tjoin nohint}; do
+  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale | hint | plus | tjoin | nohint) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
