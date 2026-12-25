@@ -621,6 +621,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	}
 
 	if (surface) {
+		seat_divider_hover(seat, false);
 		if (seat_is_input_allowed(seat, surface)) {
 			wlr_seat_pointer_notify_enter(seat->wlr_seat, surface, sx, sy);
 			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
@@ -650,6 +651,7 @@ static void handle_tablet_tool_motion(struct sway_seat *seat,
 	}
 
 	if (surface) {
+		seat_divider_hover(seat, false);
 		if (seat_is_input_allowed(seat, surface)) {
 			wlr_tablet_v2_tablet_tool_notify_proximity_in(tool->tablet_v2_tool,
 				tool->tablet->tablet_v2, surface);
@@ -1119,6 +1121,7 @@ static void handle_rebase(struct sway_seat *seat, uint32_t time_msec) {
 			cursor->cursor->x, cursor->cursor->y, &surface, &sx, &sy);
 
 	if (surface) {
+		seat_divider_hover(seat, false);
 		if (seat_is_input_allowed(seat, surface) && !cursor->hidden) {
 			wlr_seat_pointer_notify_enter(seat->wlr_seat, surface, sx, sy);
 			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);

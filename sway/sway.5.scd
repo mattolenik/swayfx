@@ -1006,6 +1006,11 @@ The default colors are:
 	the _floating_mod_ will also allow the container to be dragged. _toggle_
 	should not be used in the config file.
 
+*tiling_drag_delay* <milliseconds>
+	Sets how long the pointer must rest on a target, while a tiled container
+	is dragged, before the layout is rearranged. Until then a shadow shows
+	where the container would go. The default is 400.
+
 *tiling_drag_threshold* <threshold>
 	Sets the threshold that must be exceeded for a container to be dragged by
 	its titlebar. This has no effect if _floating_mod_ is used or if

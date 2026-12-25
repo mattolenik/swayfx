@@ -14,9 +14,9 @@ button on a title bar.
 1. **Move the pointer over another window.** A shadow shows where the dragged window will
    drop. It is sway's drop indicator, in the colour of `client.focused`'s indicator at half
    strength.
-2. **Rest there for 200 ms.** The move is made, the shadow goes, and the windows take their new
+2. **Rest there for 400 ms** (`tiling_drag_delay`)**.** The move is made, the shadow goes, and the windows take their new
    places. Resting means staying within `tiling_drag_threshold` (9 px by default) of where the
-   pointer stopped. Moving the shadow to another zone starts the 200 ms again.
+   pointer stopped. Moving the shadow to another zone starts the wait again.
 3. **Carry on.** The button is still down, so the window can be moved again, as often as
    wanted. Releasing the button only ends the drag; it moves nothing.
 
@@ -63,12 +63,14 @@ With `animation_duration_ms` above 0, the boxes glide to their new places.
 
 ## Tuning
 
-There are no config commands for this. The values are constants at the top of
-`sway/input/seatop_move_tiling.c`:
+`tiling_drag_delay <milliseconds>` sets how long the pointer must rest before the move is made.
+The default is 400. It works in the config and over IPC (`swaymsg tiling_drag_delay 600`), where
+it applies from the next rest on; a reload puts back the config's value. It must be 1 or more.
+
+The zones are constants at the top of `sway/input/seatop_move_tiling.c`:
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `LIVE_MOVE_DELAY_MS` | 200 | How long the pointer must rest before the move is made |
 | `DROP_LAYOUT_BORDER` | 0.1 | The outer band, as a fraction of the window |
 | `DROP_SIDE` | 0.3 | The side zone, as a fraction of the window |
 
@@ -110,7 +112,8 @@ set, gets one screenshot per scenario, taken while the button is down.
 | `squash` | Dragging a redundant split container by its tab title does not crash sway |
 | `tabout` | The band under a tab bar takes a window out of a tabbed workspace |
 | `tabs` | Dragging a tab along the tab bar reorders the tabs |
-| `zone` | The 200 ms start again when another zone is picked a few pixels away |
+| `zone` | The wait starts again when another zone is picked a few pixels away |
+| `delay` | The default wait is 400 ms, and `tiling_drag_delay` changes it on a running sway |
 
 `test/` is in `.gitignore`, so a new file there needs `git add -f`.
 
@@ -128,10 +131,10 @@ which can stay installed. To go back, `sudo ninja -C build uninstall` and log in
 ## Known limits
 
 - After a move, coming back to within the rest threshold of that point can leave a shadow from
-  elsewhere on screen for up to 200 ms.
+  elsewhere on screen until the delay has passed.
 - Passing over a title bar and returning to a side already applied makes that same move once
   more.
-- A shadow can linger up to 200 ms after its target closes under a resting pointer.
+- A shadow can linger for the length of the delay after its target closes under a resting pointer.
 - Moving along the limit of an outer band can change the layout twice before it settles.
 - Layout changes do not wait from a plain title-bar press, before the drag threshold is reached.
 - A seat removed by a config reload in the middle of a drag is not handled, and leaves waiting

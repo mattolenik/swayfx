@@ -289,9 +289,12 @@ void seatop_begin_resize_floating(struct sway_seat *seat,
 bool seatop_begin_resize_divider(struct sway_seat *seat);
 
 /**
- * The cursor image for the divider(s) the cursor is on, NULL if it is on none.
+ * Call with on_gap false when the cursor is on a surface or on something
+ * floating, or when a seat operation ends. Otherwise, if the cursor is on a
+ * divider (or where dividers meet), shows the hint there and returns the
+ * cursor image for it. Hides the hint and returns NULL if it is on none.
  */
-const char *seat_divider_cursor_image(struct sway_seat *seat);
+const char *seat_divider_hover(struct sway_seat *seat, bool on_gap);
 
 void seatop_begin_resize_tiling(struct sway_seat *seat,
 		struct sway_container *con, enum wlr_edges edge);

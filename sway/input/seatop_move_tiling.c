@@ -19,10 +19,6 @@
 #define DROP_LAYOUT_BORDER 0.1
 #define DROP_SIDE 0.3
 
-// How long the pointer must rest on a target before the move is made, so that
-// a side or the centre of a window can be picked before the layout changes.
-#define LIVE_MOVE_DELAY_MS 200
-
 // Thickness of indicator when dropping onto a titlebar.  This should be a
 // multiple of 2.
 #define DROP_SPLIT_INDICATOR 10
@@ -42,7 +38,9 @@ struct seatop_move_tiling_event {
 	bool applied_split;
 	bool applied_after;
 	double applied_lx, applied_ly; // cursor's x/y when it was made
-	// Fires when the cursor has rested near rest_lx/ly for LIVE_MOVE_DELAY_MS
+	// Fires when the cursor has rested near rest_lx/ly for tiling_drag_delay,
+	// so that a side or the centre of a window can be picked before the
+	// layout changes
 	struct wl_event_source *rest_timer;
 	bool resting;
 	double rest_lx, rest_ly;
@@ -569,7 +567,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 		e->resting = true;
 		e->rest_lx = seat->cursor->cursor->x;
 		e->rest_ly = seat->cursor->cursor->y;
-		wl_event_source_timer_update(e->rest_timer, LIVE_MOVE_DELAY_MS);
+		wl_event_source_timer_update(e->rest_timer, config->tiling_drag_delay);
 	}
 }
 
