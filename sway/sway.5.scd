@@ -63,6 +63,11 @@ The following commands may only be used in the configuration file.
 *bar* [<bar-id>] <bar-subcommands...>
 	For details on bar subcommands, see *sway-bar*(5).
 
+*divider_hint* enable|disable
+	Sets whether the gap between tiled containers is marked with a faint
+	line while the pointer is on it, to show that it can be dragged. The gap
+	can be dragged either way. The default is enable.
+
 *default_orientation* horizontal|vertical|auto
 	Sets the default container layout for tiled containers.
 

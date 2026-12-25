@@ -577,6 +577,7 @@ struct sway_config {
 	bool tiling_drag;
 	int tiling_drag_threshold;
 	int tiling_drag_delay; // ms the pointer rests on a target before the move
+	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;
 	int gaps_inner;
