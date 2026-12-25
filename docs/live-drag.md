@@ -18,7 +18,9 @@ button on a title bar.
    places. Resting means staying within `tiling_drag_threshold` (9 px by default) of where the
    pointer stopped. Moving the shadow to another zone starts the wait again.
 3. **Carry on.** The button is still down, so the window can be moved again, as often as
-   wanted. Releasing the button only ends the drag; it moves nothing.
+   wanted. Releasing the button ends the drag.
+   Released while the shadow shows, before the wait is over, the window is dropped there at once:
+   a quick drag and drop needs no wait.
 
 There is no cancel. To undo a move, drag the window back.
 
@@ -114,6 +116,7 @@ set, gets one screenshot per scenario, taken while the button is down.
 | `tabs` | Dragging a tab along the tab bar reorders the tabs |
 | `zone` | The wait starts again when another zone is picked a few pixels away |
 | `delay` | The default wait is 400 ms, and `tiling_drag_delay` changes it on a running sway |
+| `quick` | Released on a target before the wait is over, the window drops there at once; released on itself, nothing moves |
 
 `test/` is in `.gitignore`, so a new file there needs `git add -f`.
 
