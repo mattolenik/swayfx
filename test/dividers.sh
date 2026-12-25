@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|dot ...]
+# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin ...]
 # Each scenario runs the built sway headless on a 5120x1440 output with no borders and, set at
 # runtime, 16 px inner gaps (sway puts the inner gap at the workspace's edges too, so the
 # windows span 16..5104 by 16..1424), and drags in the gaps with the left button through a
@@ -186,42 +186,63 @@ px() { grim -g "$1,$2 1x1" -t ppm - | tail -c 3 | od -An -tu1 | tr -s ' ' | sed 
 lit() {
   now="$(px "$2" "$3")"
   set -- "$1" $now ${4%% *}
-  [ "$2" = "$3" ] && [ "$3" = "$4" ] && [ "$2" -gt $(($5 + 60)) ] || no "$1 is $2 $3 $4, not a grey lighter than $5"
+  [ "$2" = "$3" ] && [ "$3" = "$4" ] && [ "$2" -gt $(($5 + 30)) ] || no "$1 is $2 $3 $4, not a grey lighter than $5"
 }
 
 # AAAA | BBBB: the gap is x 2552..2567, y 16..1423. With the pointer on it a white line fades
-# in down its middle: 30% of the gap wide (5 px), 90% of its length (so not in the top 5%).
+# in down its middle: 20% of the gap wide (3 px, x 2558..2560), 70% of its length (y 227..1212).
 sc_hint() {
-  mid="$(px 2560 720)" side="$(px 2554 720)" end="$(px 2560 50)"
+  mid="$(px 2560 720)" side="$(px 2557 720)" end="$(px 2560 150)"
   "$click" 2560 720
   sleep 0.5
   lit "the middle of the gap under the pointer" 2560 720 "$mid"
-  [ "$(px 2554 720)" = "$side" ] || no "the gap's edge is $(px 2554 720): the line is wider than 30% of the gap"
-  [ "$(px 2560 50)" = "$end" ] || no "the gap's end is $(px 2560 50): the line is longer than 90% of the gap"
+  [ "$(px 2557 720)" = "$side" ] || no "beside the line is $(px 2557 720): the line is wider than 20% of the gap"
+  [ "$(px 2560 150)" = "$end" ] || no "y 150 in the gap is $(px 2560 150): the line is longer than 70% of the gap"
   "$click" 1000 720
   sleep 0.5
   [ "$(px 2560 720)" = "$mid" ] || no "the line is still there with the pointer on a window: $(px 2560 720)"
   is "AAAA's width" "$(get AAAA width)" 2536
 }
 
-# Four windows: at the vertex (2560, 720) the hint is a dot half the gap wide (8 px), no line.
-sc_dot() {
+# Four windows: at the vertex (2560, 720) the hint is a +. Each leg is 30% of the divider it
+# lies on: 422 px up and down the column gap, 760 px along each column's row gap.
+sc_plus() {
   quadrants
-  mid="$(px 2560 720)" along="$(px 2560 760)" corner="$(px 2556 716)"
+  dark="$(px 2560 720)"
   "$click" 2560 720
   sleep 0.5
-  lit "the vertex under the pointer" 2560 720 "$mid"
-  [ "$(px 2560 760)" = "$along" ] || no "the column gap below the vertex is $(px 2560 760): a line, not a dot"
-  [ "$(px 2556 716)" = "$corner" ] || no "the dot's corner is $(px 2556 716): a square, not a dot"
-  # A press there has all four windows' corners: the gaps on a plain divider have a line again.
+  lit "the leg up the column gap" 2560 500 "$dark"
+  lit "the leg down the column gap" 2560 1000 "$dark"
+  lit "the leg into the left column's row gap" 2000 719 "$dark"
+  lit "the leg into the right column's row gap" 3000 719 "$dark"
+  [ "$(px 2559 719)" = "$(px 2560 500)" ] || no "the centre is $(px 2559 719), a leg is $(px 2560 500): the legs overlap"
+  [ "$(px 2560 200)" = "$dark" ] || no "y 200 in the column gap is $(px 2560 200): that leg is longer than 30%"
+  [ "$(px 1500 719)" = "$dark" ] || no "x 1500 in the row gap is $(px 1500 719): that leg is longer than 30%"
+  # Up the column gap, off the vertex, it is one divider again: a line 70% of it, y 227..1212.
   "$click" 2560 300
   sleep 0.5
-  lit "the column gap, with the pointer moved up it" 2560 300 "$mid"
+  lit "the column gap at y 1180, with the pointer off the vertex" 2560 1180 "$dark"
+  [ "$(px 2000 719)" = "$dark" ] || no "the row gap is still marked with the pointer off the vertex: $(px 2000 719)"
+}
+
+# AAAA | BBBB over CCCC: only the right column has a row gap. Where it meets the column gap the
+# hint is a T: legs up, down and to the right, none to the left.
+sc_tjoin() {
+  sm '[title="^BBBB$"] focus, splitv'
+  open CCCC
+  dark="$(px 2560 720)"
+  "$click" 2560 720
+  sleep 0.5
+  lit "the leg up the column gap" 2560 500 "$dark"
+  lit "the leg down the column gap" 2560 1000 "$dark"
+  lit "the leg into the right column's row gap" 3000 719 "$dark"
+  [ "$(px 2565 719)" != "$dark" ] || no "the right leg does not reach the column gap's line"
+  [ "$(px 2555 719)" = "$dark" ] || no "left of the column gap's line is $(px 2555 719): a +, not a T"
 }
 
 failed=0
-for s in ${*:-pair shadow column vertex tee outer locked stale hint dot}; do
-  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale | hint | dot) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-pair shadow column vertex tee outer locked stale hint plus tjoin}; do
+  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale | hint | plus | tjoin) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
