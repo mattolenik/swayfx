@@ -143,19 +143,21 @@ static const char *dividers_image(struct divider *dividers, int count) {
 }
 
 // The hint shows that the gap under the pointer can be dragged: a white line
-// down the middle of a divider, or a dot where dividers meet. It fades.
-#define HINT_ALPHA 0.5f
+// down the middle of a divider. Where dividers meet, each has a line from that
+// point, which makes a T or a +. It fades.
+#define HINT_ALPHA 0.25f
 #define HINT_FADE_MS 150
 #define HINT_STEP_MS 16
-// Of the gap's width: the line's thickness and the dot's diameter. Of the
-// divider's length: the line's.
-#define HINT_LINE_WIDTH 0.3
-#define HINT_LINE_LENGTH 0.9
-#define HINT_DOT 0.5
+// A line's thickness, of the gap's width
+#define HINT_LINE_WIDTH 0.2
+// Its length, of the divider's: alone, and each way from where dividers meet
+#define HINT_LINE_LENGTH 0.7
+#define HINT_LEG_LENGTH 0.3
 
 // shortcut: one hint for all seats, a hint per seat when two pointers are used
 static struct {
-	struct wlr_scene_rect *rect;
+	struct wlr_scene_tree *tree;
+	struct wlr_scene_rect *lines[DIVIDERS_CAP];
 	struct wl_event_source *timer;
 	float alpha, target; // 0 hidden, 1 shown
 } hint;
@@ -166,12 +168,37 @@ static int hint_step(void *data) {
 		MIN(hint.target, hint.alpha + step) :
 		MAX(hint.target, hint.alpha - step);
 	float a = hint.alpha * HINT_ALPHA; // the colour is premultiplied
-	wlr_scene_rect_set_color(hint.rect, (float[4]){a, a, a, a});
-	wlr_scene_node_set_enabled(&hint.rect->node, hint.alpha > 0);
+	for (int i = 0; i < DIVIDERS_CAP; i++) {
+		wlr_scene_rect_set_color(hint.lines[i], (float[4]){a, a, a, a});
+	}
+	wlr_scene_node_set_enabled(&hint.tree->node, hint.alpha > 0);
 	if (hint.alpha != hint.target) {
 		wl_event_source_timer_update(hint.timer, HINT_STEP_MS);
 	}
 	return 0;
+}
+
+static bool hint_create(void) {
+	// The seat layer is above the windows and takes no input
+	hint.tree = wlr_scene_tree_create(root->layers.seat);
+	hint.timer = wl_event_loop_add_timer(server.wl_event_loop, hint_step, NULL);
+	bool failed = !hint.tree || !hint.timer;
+	for (int i = 0; i < DIVIDERS_CAP && !failed; i++) {
+		hint.lines[i] = wlr_scene_rect_create(hint.tree, 0, 0, (float[4]){0});
+		failed = !hint.lines[i];
+	}
+	if (failed) {
+		if (hint.tree) {
+			wlr_scene_node_destroy(&hint.tree->node);
+		}
+		if (hint.timer) {
+			wl_event_source_remove(hint.timer);
+		}
+		hint.tree = NULL;
+		return false;
+	}
+	wlr_scene_node_set_enabled(&hint.tree->node, false);
+	return true;
 }
 
 static struct wlr_box divider_gap(struct divider *d) {
@@ -194,63 +221,66 @@ static struct wlr_box divider_gap(struct divider *d) {
 // Show the hint for these dividers, which meet at one point if they are of
 // both directions; with none, hide it.
 static void hint_show(struct divider *dividers, int count) {
-	if (!hint.rect) {
-		if (!count) {
-			return;
-		}
-		// The seat layer is above the windows and takes no input
-		hint.rect = wlr_scene_rect_create(root->layers.seat, 0, 0,
-				(float[4]){0});
-		if (!hint.rect) {
-			return;
-		}
-		wlr_scene_node_set_enabled(&hint.rect->node, false);
-		hint.timer = wl_event_loop_add_timer(server.wl_event_loop,
-				hint_step, NULL);
-		if (!hint.timer) {
-			wlr_scene_node_destroy(&hint.rect->node);
-			hint.rect = NULL;
-			return;
+	if (!hint.tree && (!count || !hint_create())) {
+		return;
+	}
+	hint.target = count ? 1 : 0;
+
+	// With none, the lines stay where they are while they fade
+	struct divider *col = NULL, *row = NULL;
+	for (int i = count - 1; i >= 0; i--) {
+		if (dividers[i].horiz) {
+			col = &dividers[i];
+		} else {
+			row = &dividers[i];
 		}
 	}
-
-	hint.target = count ? 1 : 0;
-	if (count) {
-		struct divider *col = NULL, *row = NULL;
-		for (int i = count - 1; i >= 0; i--) {
-			if (dividers[i].horiz) {
-				col = &dividers[i];
-			} else {
-				row = &dividers[i];
-			}
+	for (int i = 0; count && i < DIVIDERS_CAP; i++) {
+		wlr_scene_node_set_enabled(&hint.lines[i]->node, i < count);
+		if (i >= count) {
+			continue;
 		}
-		struct wlr_box box;
-		if (col && row) {
-			struct wlr_box across = divider_gap(col), down = divider_gap(row);
-			int size = MAX(2, lround(across.width * HINT_DOT));
-			box = (struct wlr_box){
-				.x = across.x + (across.width - size) / 2,
-				.y = down.y + (down.height - size) / 2,
-				.width = size,
-				.height = size,
-			};
-		} else {
-			box = divider_gap(&dividers[0]);
-			int *thick = col ? &box.width : &box.height;
-			int *pos = col ? &box.x : &box.y;
-			int *length = col ? &box.height : &box.width;
-			int *along = col ? &box.y : &box.x;
-			int line = MAX(1, lround(*thick * HINT_LINE_WIDTH));
-			*pos += (*thick - line) / 2;
-			*thick = line;
+		struct divider *d = &dividers[i];
+		struct wlr_box box = divider_gap(d);
+		int *across = d->horiz ? &box.x : &box.y;
+		int *thick = d->horiz ? &box.width : &box.height;
+		int *along = d->horiz ? &box.y : &box.x;
+		int *length = d->horiz ? &box.height : &box.width;
+
+		int line = MAX(1, lround(*thick * HINT_LINE_WIDTH));
+		*across += (*thick - line) / 2;
+		*thick = line;
+
+		struct divider *meets = d->horiz ? row : col;
+		if (!meets) {
 			line = *length * HINT_LINE_LENGTH;
 			*along += (*length - line) / 2;
 			*length = line;
+		} else {
+			// From the line of the divider it meets, and not over it: where
+			// lines overlap they would show twice as bright
+			struct wlr_box other = divider_gap(meets);
+			int gap = d->horiz ? other.height : other.width;
+			line = MAX(1, lround(gap * HINT_LINE_WIDTH));
+			int near = (d->horiz ? other.y : other.x) + (gap - line) / 2;
+			int far = near + line;
+			int leg = *length * HINT_LEG_LENGTH;
+			int start = *along, end = *along + *length;
+			if (end <= near) { // it ends there
+				start = MAX(start, near - leg);
+				end = near;
+			} else if (start >= far) { // it begins there
+				end = MIN(end, far + leg);
+				start = far;
+			} else { // it goes through
+				start = MAX(start, near - leg);
+				end = MIN(end, far + leg);
+			}
+			*along = start;
+			*length = end - start;
 		}
-		wlr_scene_node_set_position(&hint.rect->node, box.x, box.y);
-		wlr_scene_rect_set_size(hint.rect, box.width, box.height);
-		wlr_scene_rect_set_corner_radii(hint.rect,
-				corner_radii_all(MIN(box.width, box.height) / 2));
+		wlr_scene_node_set_position(&hint.lines[i]->node, box.x, box.y);
+		wlr_scene_rect_set_size(hint.lines[i], box.width, box.height);
 	}
 	if (hint.alpha != hint.target) {
 		wl_event_source_timer_update(hint.timer, HINT_STEP_MS);
