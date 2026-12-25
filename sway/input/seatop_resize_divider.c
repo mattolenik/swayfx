@@ -1,0 +1,240 @@
+#include <wlr/types/wlr_cursor.h>
+#include <wlr/util/edges.h>
+#include "sway/commands.h"
+#include "sway/desktop/transaction.h"
+#include "sway/input/cursor.h"
+#include "sway/input/seat.h"
+#include "sway/output.h"
+#include "sway/tree/arrange.h"
+#include "sway/tree/container.h"
+#include "sway/tree/node.h"
+#include "sway/tree/root.h"
+#include "sway/tree/workspace.h"
+
+// A divider is the gap between two neighbouring children of a split. It
+// belongs to the split, not to a window: dragging it moves that boundary, so
+// that one child grows and the other shrinks.
+struct divider {
+	struct sway_container *con; // the child before the gap
+	struct sway_container *sib; // the child after it
+	bool horiz;                 // the children are side by side
+	bool exact;                 // the point is in the gap, not only near it
+	double orig;                // con's width or height at the start of the op
+};
+
+// More dividers than this do not meet at one point
+#define DIVIDERS_CAP 8
+
+struct seatop_resize_divider_event {
+	struct divider dividers[DIVIDERS_CAP];
+	int count;
+	double ref_lx, ref_ly; // cursor's x/y at start of op
+};
+
+// Add the dividers under parent whose gap, grown by reach on every side,
+// contains the point. Pending boxes are used: the scene may be mid-animation.
+static void collect_dividers(struct sway_seat *seat, struct sway_node *parent,
+		double lx, double ly, int reach, struct divider *out, int *count) {
+	list_t *children = node_get_children(parent);
+	enum sway_container_layout layout = node_get_layout(parent);
+	if (layout == L_TABBED || layout == L_STACKED) {
+		// There are no dividers between tabs, and only the shown one can
+		// hold any
+		struct sway_node *active = seat_get_active_tiling_child(seat, parent);
+		if (active && active->type == N_CONTAINER &&
+				!active->sway_container->view) {
+			collect_dividers(seat, active, lx, ly, reach, out, count);
+		}
+		return;
+	}
+	if (layout != L_HORIZ && layout != L_VERT) {
+		return;
+	}
+
+	struct wlr_box box;
+	node_get_box(parent, &box);
+	for (int i = 0; i < children->length; i++) {
+		struct sway_container *child = children->items[i];
+		if (!child->view) {
+			collect_dividers(seat, &child->node, lx, ly, reach, out, count);
+		}
+		if (i + 1 == children->length || *count == DIVIDERS_CAP) {
+			continue;
+		}
+		struct sway_container *next = children->items[i + 1];
+		struct wlr_box gap = box;
+		if (layout == L_HORIZ) {
+			gap.x = child->pending.x + child->pending.width;
+			gap.width = next->pending.x - gap.x;
+		} else {
+			gap.y = child->pending.y + child->pending.height;
+			gap.height = next->pending.y - gap.y;
+		}
+		if (gap.width <= 0 || gap.height <= 0) {
+			continue;
+		}
+		bool exact = wlr_box_contains_point(&gap, lx, ly);
+		gap.x -= reach;
+		gap.y -= reach;
+		gap.width += 2 * reach;
+		gap.height += 2 * reach;
+		if (wlr_box_contains_point(&gap, lx, ly)) {
+			out[(*count)++] = (struct divider){
+				.con = child,
+				.sib = next,
+				.horiz = layout == L_HORIZ,
+				.exact = exact,
+			};
+		}
+	}
+}
+
+// The divider the cursor is on, and with it the dividers of the other
+// direction that meet it within the width of a gap: where they do, they are
+// dragged as one vertex. Returns how many, 0 if the cursor is on none.
+static int dividers_at_cursor(struct sway_seat *seat, struct divider *out) {
+	struct wlr_cursor *cursor = seat->cursor->cursor;
+	struct wlr_output *wlr_output = wlr_output_layout_output_at(
+			root->output_layout, cursor->x, cursor->y);
+	struct sway_output *output =
+		wlr_output ? output_from_wlr_output(wlr_output) : NULL;
+	struct sway_workspace *ws =
+		output ? output_get_active_workspace(output) : NULL;
+	if (!ws || ws->fullscreen || root->fullscreen_global ||
+			ws->gaps_inner <= 0) {
+		return 0;
+	}
+
+	int count = 0;
+	collect_dividers(seat, &ws->node, cursor->x, cursor->y, ws->gaps_inner,
+			out, &count);
+	int on = 0;
+	while (on < count && !out[on].exact) {
+		on++;
+	}
+	if (on == count) {
+		// Not in a gap between containers: an outer gap, or a window
+		return 0;
+	}
+	bool horiz = out[on].horiz;
+	int kept = 0;
+	for (int i = 0; i < count; i++) {
+		if (out[i].exact || out[i].horiz != horiz) {
+			out[kept++] = out[i];
+		}
+	}
+	return kept;
+}
+
+static const char *dividers_image(struct divider *dividers, int count) {
+	bool horiz = false, vert = false;
+	for (int i = 0; i < count; i++) {
+		horiz |= dividers[i].horiz;
+		vert |= !dividers[i].horiz;
+	}
+	return horiz && vert ? "move" : horiz ? "col-resize" : "row-resize";
+}
+
+const char *seat_divider_cursor_image(struct sway_seat *seat) {
+	struct divider found[DIVIDERS_CAP];
+	int count = dividers_at_cursor(seat, found);
+	return count ? dividers_image(found, count) : NULL;
+}
+
+static void arrange_parent(struct sway_container *con) {
+	if (con->pending.parent) {
+		arrange_container(con->pending.parent);
+	} else {
+		arrange_workspace(con->pending.workspace);
+	}
+}
+
+static void handle_button(struct sway_seat *seat, uint32_t time_msec,
+		struct wlr_input_device *device, uint32_t button,
+		enum wl_pointer_button_state state) {
+	struct seatop_resize_divider_event *e = seat->seatop_data;
+	if (seat->cursor->pressed_button_count == 0) {
+		for (int i = 0; i < e->count; i++) {
+			arrange_parent(e->dividers[i].con);
+		}
+		seatop_begin_default(seat);
+		transaction_commit_dirty();
+	}
+}
+
+static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
+	struct seatop_resize_divider_event *e = seat->seatop_data;
+	for (int i = 0; i < e->count; i++) {
+		struct divider *d = &e->dividers[i];
+		int moved = d->horiz ? seat->cursor->cursor->x - e->ref_lx :
+			seat->cursor->cursor->y - e->ref_ly;
+		int amount = d->orig + moved -
+			(d->horiz ? d->con->pending.width : d->con->pending.height);
+		if (amount != 0) {
+			container_resize_tiled(d->con,
+					d->horiz ? WLR_EDGE_RIGHT : WLR_EDGE_BOTTOM, amount);
+		}
+	}
+	transaction_commit_dirty();
+}
+
+static void handle_unref(struct sway_seat *seat, struct sway_container *con) {
+	struct seatop_resize_divider_event *e = seat->seatop_data;
+	for (int i = 0; i < e->count; i++) {
+		if (e->dividers[i].con == con || e->dividers[i].sib == con) {
+			seatop_begin_default(seat);
+			return;
+		}
+	}
+}
+
+static void handle_end(struct sway_seat *seat) {
+	struct seatop_resize_divider_event *e = seat->seatop_data;
+	for (int i = 0; i < e->count; i++) {
+		struct divider *d = &e->dividers[i];
+		if (!d->con->node.destroying) {
+			container_set_resizing(d->con, false);
+		}
+		if (!d->sib->node.destroying) {
+			container_set_resizing(d->sib, false);
+		}
+	}
+}
+
+static const struct sway_seatop_impl seatop_impl = {
+	.button = handle_button,
+	.pointer_motion = handle_pointer_motion,
+	.unref = handle_unref,
+	.end = handle_end,
+};
+
+bool seatop_begin_resize_divider(struct sway_seat *seat) {
+	struct seatop_resize_divider_event *e =
+		calloc(1, sizeof(struct seatop_resize_divider_event));
+	if (!e) {
+		return false;
+	}
+	e->count = dividers_at_cursor(seat, e->dividers);
+	if (!e->count) {
+		free(e);
+		return false;
+	}
+	seatop_end(seat);
+
+	e->ref_lx = seat->cursor->cursor->x;
+	e->ref_ly = seat->cursor->cursor->y;
+	for (int i = 0; i < e->count; i++) {
+		struct divider *d = &e->dividers[i];
+		d->orig = d->horiz ? d->con->pending.width : d->con->pending.height;
+		container_set_resizing(d->con, true);
+		container_set_resizing(d->sib, true);
+	}
+
+	seat->seatop_impl = &seatop_impl;
+	seat->seatop_data = e;
+
+	cursor_set_image(seat->cursor, dividers_image(e->dividers, e->count), NULL);
+	transaction_commit_dirty();
+	wlr_seat_pointer_notify_clear_focus(seat->wlr_seat);
+	return true;
+}

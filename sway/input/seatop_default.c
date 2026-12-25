@@ -369,6 +369,14 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 		return;
 	}
 
+	// Handle dragging a divider: the gap between tiled containers. Nothing
+	// tiled reaches into a gap but a shadow, so only what floats is in the way.
+	if (button == BTN_LEFT && state == WL_POINTER_BUTTON_STATE_PRESSED &&
+			!surface && !is_floating_or_child &&
+			seatop_begin_resize_divider(seat)) {
+		return;
+	}
+
 	// Handle clicking an empty workspace
 	if (node && node->type == N_WORKSPACE) {
 		if (state == WL_POINTER_BUTTON_STATE_PRESSED) {

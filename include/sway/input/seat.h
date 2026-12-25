@@ -281,6 +281,18 @@ void seatop_begin_move_tiling(struct sway_seat *seat,
 void seatop_begin_resize_floating(struct sway_seat *seat,
 		struct sway_container *con, enum wlr_edges edge);
 
+/**
+ * A divider is the gap between two neighbouring tiled containers of a split.
+ * If the cursor is on one, begin dragging it (and the dividers that meet it
+ * there) and return true. The focus is not changed.
+ */
+bool seatop_begin_resize_divider(struct sway_seat *seat);
+
+/**
+ * The cursor image for the divider(s) the cursor is on, NULL if it is on none.
+ */
+const char *seat_divider_cursor_image(struct sway_seat *seat);
+
 void seatop_begin_resize_tiling(struct sway_seat *seat,
 		struct sway_container *con, enum wlr_edges edge);
 
