@@ -204,25 +204,25 @@ sc_hint() {
   is "AAAA's width" "$(get AAAA width)" 2536
 }
 
-# Four windows: at the vertex (2560, 720) the hint is a +. Each leg is 30% of the divider it
-# lies on: 422 px up and down the column gap, 760 px along each column's row gap.
+# Four windows: at the vertex (2560, 720) the hint is a +. Each leg is 200 px long: y 518..920
+# in the column gap, x 2358..2760 along the row gaps.
 sc_plus() {
   quadrants
   dark="$(px 2560 720)"
   "$click" 2560 720
   sleep 0.5
-  lit "the leg up the column gap" 2560 500 "$dark"
-  lit "the leg down the column gap" 2560 1000 "$dark"
-  lit "the leg into the left column's row gap" 2000 719 "$dark"
-  lit "the leg into the right column's row gap" 3000 719 "$dark"
-  [ "$(px 2559 719)" = "$(px 2560 500)" ] || no "the centre is $(px 2559 719), a leg is $(px 2560 500): the legs overlap"
-  [ "$(px 2560 200)" = "$dark" ] || no "y 200 in the column gap is $(px 2560 200): that leg is longer than 30%"
-  [ "$(px 1500 719)" = "$dark" ] || no "x 1500 in the row gap is $(px 1500 719): that leg is longer than 30%"
+  lit "the leg up the column gap" 2560 600 "$dark"
+  lit "the leg down the column gap" 2560 850 "$dark"
+  lit "the leg into the left column's row gap" 2450 719 "$dark"
+  lit "the leg into the right column's row gap" 2650 719 "$dark"
+  [ "$(px 2559 719)" = "$(px 2560 600)" ] || no "the centre is $(px 2559 719), a leg is $(px 2560 600): the legs overlap"
+  [ "$(px 2560 450)" = "$dark" ] || no "y 450 in the column gap is $(px 2560 450): that leg is longer than 200 px"
+  [ "$(px 2200 719)" = "$dark" ] || no "x 2200 in the row gap is $(px 2200 719): that leg is longer than 200 px"
   # Up the column gap, off the vertex, it is one divider again: a line 70% of it, y 227..1212.
   "$click" 2560 300
   sleep 0.5
   lit "the column gap at y 1180, with the pointer off the vertex" 2560 1180 "$dark"
-  [ "$(px 2000 719)" = "$dark" ] || no "the row gap is still marked with the pointer off the vertex: $(px 2000 719)"
+  [ "$(px 2450 719)" = "$dark" ] || no "the row gap is still marked with the pointer off the vertex: $(px 2450 719)"
 }
 
 # AAAA | BBBB over CCCC: only the right column has a row gap. Where it meets the column gap the
@@ -233,9 +233,9 @@ sc_tjoin() {
   dark="$(px 2560 720)"
   "$click" 2560 720
   sleep 0.5
-  lit "the leg up the column gap" 2560 500 "$dark"
-  lit "the leg down the column gap" 2560 1000 "$dark"
-  lit "the leg into the right column's row gap" 3000 719 "$dark"
+  lit "the leg up the column gap" 2560 600 "$dark"
+  lit "the leg down the column gap" 2560 850 "$dark"
+  lit "the leg into the right column's row gap" 2650 719 "$dark"
   [ "$(px 2565 719)" != "$dark" ] || no "the right leg does not reach the column gap's line"
   [ "$(px 2555 719)" = "$dark" ] || no "left of the column gap's line is $(px 2555 719): a +, not a T"
 }

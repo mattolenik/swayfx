@@ -29,7 +29,7 @@ pointer shows `col-resize`, `row-resize`, or the four-headed `all-scroll` on a v
 
 While the pointer is on a divider, a faint white line fades in down the middle of the gap: 20%
 of the gap wide and 70% of the divider long. Where dividers meet, each gets a line from that
-point instead, 30% of its own length in each direction it runs: a T or a +. The lines follow the
+point instead, 200 px long in each direction it runs: a T or a +. The lines follow the
 dividers during a drag and fade out when the pointer leaves.
 
 There are no new commands and no new settings. The dividers are the inner gaps:
