@@ -150,9 +150,10 @@ static const char *dividers_image(struct divider *dividers, int count) {
 #define HINT_STEP_MS 16
 // A line's thickness, of the gap's width
 #define HINT_LINE_WIDTH 0.2
-// Its length, of the divider's: alone, and each way from where dividers meet
+// Its length: alone, of the divider's; each way from where dividers meet, in
+// pixels
 #define HINT_LINE_LENGTH 0.7
-#define HINT_LEG_LENGTH 0.3
+#define HINT_LEG_LENGTH 200
 
 // shortcut: one hint for all seats, a hint per seat when two pointers are used
 static struct {
@@ -264,7 +265,7 @@ static void hint_show(struct divider *dividers, int count) {
 			line = MAX(1, lround(gap * HINT_LINE_WIDTH));
 			int near = (d->horiz ? other.y : other.x) + (gap - line) / 2;
 			int far = near + line;
-			int leg = *length * HINT_LEG_LENGTH;
+			int leg = HINT_LEG_LENGTH;
 			int start = *along, end = *along + *length;
 			if (end <= near) { // it ends there
 				start = MAX(start, near - leg);
