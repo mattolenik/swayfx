@@ -584,8 +584,17 @@ static int handle_rest(void *data) {
 	return 0;
 }
 
-// The moves were made during the drag; releasing only ends it.
+// The moves were made during the drag; releasing ends it. Released on a
+// target before the delay is over, the container is dropped there at once.
 static void finalize_move(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	if (e->resting && find_new_target(seat)) {
+		apply_move(seat);
+		// which may have ended the drag itself
+		if (seat->seatop_impl != &seatop_impl) {
+			return;
+		}
+	}
 	seatop_begin_default(seat);
 }
 

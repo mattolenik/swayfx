@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs|zone|delay ...]
+# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs|zone|delay|quick ...]
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
@@ -212,9 +212,23 @@ sc_delay() {
   wait "$drag_pid"
 }
 
+# Released 20 ms after the pointer reaches BBBB's right side, long before the delay is over:
+# the window is dropped there at once.
+sc_quick() {
+  CLICK_HOLD_MS=0 "$click" drag 1000 5000 10 700
+  sleep 0.5
+  [ "$(order)" = "BBBB AAAA" ] || no "windows are '$(order)' after a quick drop on BBBB's right side"
+  [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "$(grep -c 'live move' "$dir/log") moves were made, not 1"
+  # And a release with no target under the pointer, back on the window's own middle, moves nothing.
+  CLICK_HOLD_MS=0 "$click" drag 3500 3800 10 700
+  sleep 0.5
+  [ "$(order)" = "BBBB AAAA" ] || no "windows are '$(order)' after a release on the dragged window itself"
+  [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "a release on the dragged window itself made a move"
+}
+
 failed=0
-for s in ${*:-live corner close nowait squash tabout tabs zone delay}; do
-  case "$s" in live | corner | close | nowait | squash | tabout | tabs | zone | delay) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-live corner close nowait squash tabout tabs zone delay quick}; do
+  case "$s" in live | corner | close | nowait | squash | tabout | tabs | zone | delay | quick) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
