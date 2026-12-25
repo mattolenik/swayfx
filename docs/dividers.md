@@ -25,7 +25,11 @@ One thing is lost: a click in an inner gap used to focus the workspace, and now 
 
 The press must land in a gap. A gap of the other direction joins the drag when it comes within
 one gap's width of the pointer, so a vertex is easier to hit than the crossing itself. The
-pointer shows `col-resize`, `row-resize`, or `move` on a vertex.
+pointer shows `col-resize`, `row-resize`, or the four-headed `all-scroll` on a vertex.
+
+While the pointer is on a divider, a translucent white line fades in down the middle of the gap:
+30% of the gap wide and 90% of the divider long. On a vertex it is a dot instead, half the gap
+across. It follows the divider during a drag and fades out when the pointer leaves.
 
 There are no new commands and no new settings. The dividers are the inner gaps:
 `swaymsg gaps inner all set 16` turns them on for every open workspace, `gaps inner all set 0`
@@ -43,15 +47,16 @@ Windows keep their shadows: a shadow over a gap does not block the drag.
 
 ## Test
 
-`test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale ...]` runs the built sway headless, with
+`test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|dot ...]` runs the built sway headless, with
 a runtime directory of its own, sets the gaps at runtime, drags with a virtual pointer and
-compares window sizes. It needs `alacritty`, `jq`, `swaylock`, and the click helper built from
+compares window sizes. It needs `alacritty`, `jq`, `grim`, `swaylock`, and the click helper built from
 `statusbar/examples/click.rs` in rustop (`RUSTOP` names the checkout if it is not
 `~/widgets/rustop`). `SWAY` names the binary if it is not `build/sway/sway`.
 
 ## Known limits
 
-- The pointer images over a divider have only been checked by reading the code, not on a screen.
+- The pointer images over a divider have no test; they were looked at by hand.
+- There is one hint for all seats: with two pointers on two dividers, only one is marked.
 - The hit test uses the layout sway is moving to, not the frame on screen: during an animation
   a press where a gap is about to be starts a drag.
 - During a drag-and-drop the pointer still shows the resize images over a gap.

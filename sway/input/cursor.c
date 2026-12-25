@@ -156,9 +156,9 @@ void cursor_rebase_all(void) {
 void cursor_update_image(struct sway_cursor *cursor,
 		struct sway_node *node) {
 	// Try a divider, unless something floating is over it
-	const char *divider = node && node->type == N_CONTAINER &&
-		container_is_floating_or_child(node->sway_container) ? NULL :
-		seat_divider_cursor_image(cursor->seat);
+	const char *divider = seat_divider_hover(cursor->seat,
+		!(node && node->type == N_CONTAINER &&
+		container_is_floating_or_child(node->sway_container)));
 	if (divider) {
 		cursor_set_image(cursor, divider, NULL);
 	} else if (node && node->type == N_CONTAINER) {

@@ -1,3 +1,5 @@
+#include <math.h>
+#include <scenefx/types/wlr_scene.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/util/edges.h>
 #include "sway/commands.h"
@@ -11,6 +13,7 @@
 #include "sway/tree/node.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
+#include "util.h"
 
 // A divider is the gap between two neighbouring children of a split. It
 // belongs to the split, not to a window: dragging it moves that boundary, so
@@ -135,12 +138,129 @@ static const char *dividers_image(struct divider *dividers, int count) {
 		horiz |= dividers[i].horiz;
 		vert |= !dividers[i].horiz;
 	}
-	return horiz && vert ? "move" : horiz ? "col-resize" : "row-resize";
+	// "move" is a plain arrow in some themes; this one has four heads in all
+	return horiz && vert ? "all-scroll" : horiz ? "col-resize" : "row-resize";
 }
 
-const char *seat_divider_cursor_image(struct sway_seat *seat) {
+// The hint shows that the gap under the pointer can be dragged: a white line
+// down the middle of a divider, or a dot where dividers meet. It fades.
+#define HINT_ALPHA 0.5f
+#define HINT_FADE_MS 150
+#define HINT_STEP_MS 16
+// Of the gap's width: the line's thickness and the dot's diameter. Of the
+// divider's length: the line's.
+#define HINT_LINE_WIDTH 0.3
+#define HINT_LINE_LENGTH 0.9
+#define HINT_DOT 0.5
+
+// shortcut: one hint for all seats, a hint per seat when two pointers are used
+static struct {
+	struct wlr_scene_rect *rect;
+	struct wl_event_source *timer;
+	float alpha, target; // 0 hidden, 1 shown
+} hint;
+
+static int hint_step(void *data) {
+	float step = (float)HINT_STEP_MS / HINT_FADE_MS;
+	hint.alpha = hint.target > hint.alpha ?
+		MIN(hint.target, hint.alpha + step) :
+		MAX(hint.target, hint.alpha - step);
+	float a = hint.alpha * HINT_ALPHA; // the colour is premultiplied
+	wlr_scene_rect_set_color(hint.rect, (float[4]){a, a, a, a});
+	wlr_scene_node_set_enabled(&hint.rect->node, hint.alpha > 0);
+	if (hint.alpha != hint.target) {
+		wl_event_source_timer_update(hint.timer, HINT_STEP_MS);
+	}
+	return 0;
+}
+
+static struct wlr_box divider_gap(struct divider *d) {
+	struct wlr_box gap = {
+		.x = d->con->pending.x,
+		.y = d->con->pending.y,
+		.width = d->con->pending.width,
+		.height = d->con->pending.height,
+	};
+	if (d->horiz) {
+		gap.x += gap.width;
+		gap.width = d->sib->pending.x - gap.x;
+	} else {
+		gap.y += gap.height;
+		gap.height = d->sib->pending.y - gap.y;
+	}
+	return gap;
+}
+
+// Show the hint for these dividers, which meet at one point if they are of
+// both directions; with none, hide it.
+static void hint_show(struct divider *dividers, int count) {
+	if (!hint.rect) {
+		if (!count) {
+			return;
+		}
+		// The seat layer is above the windows and takes no input
+		hint.rect = wlr_scene_rect_create(root->layers.seat, 0, 0,
+				(float[4]){0});
+		if (!hint.rect) {
+			return;
+		}
+		wlr_scene_node_set_enabled(&hint.rect->node, false);
+		hint.timer = wl_event_loop_add_timer(server.wl_event_loop,
+				hint_step, NULL);
+		if (!hint.timer) {
+			wlr_scene_node_destroy(&hint.rect->node);
+			hint.rect = NULL;
+			return;
+		}
+	}
+
+	hint.target = count ? 1 : 0;
+	if (count) {
+		struct divider *col = NULL, *row = NULL;
+		for (int i = count - 1; i >= 0; i--) {
+			if (dividers[i].horiz) {
+				col = &dividers[i];
+			} else {
+				row = &dividers[i];
+			}
+		}
+		struct wlr_box box;
+		if (col && row) {
+			struct wlr_box across = divider_gap(col), down = divider_gap(row);
+			int size = MAX(2, lround(across.width * HINT_DOT));
+			box = (struct wlr_box){
+				.x = across.x + (across.width - size) / 2,
+				.y = down.y + (down.height - size) / 2,
+				.width = size,
+				.height = size,
+			};
+		} else {
+			box = divider_gap(&dividers[0]);
+			int *thick = col ? &box.width : &box.height;
+			int *pos = col ? &box.x : &box.y;
+			int *length = col ? &box.height : &box.width;
+			int *along = col ? &box.y : &box.x;
+			int line = MAX(1, lround(*thick * HINT_LINE_WIDTH));
+			*pos += (*thick - line) / 2;
+			*thick = line;
+			line = *length * HINT_LINE_LENGTH;
+			*along += (*length - line) / 2;
+			*length = line;
+		}
+		wlr_scene_node_set_position(&hint.rect->node, box.x, box.y);
+		wlr_scene_rect_set_size(hint.rect, box.width, box.height);
+		wlr_scene_rect_set_corner_radii(hint.rect,
+				corner_radii_all(MIN(box.width, box.height) / 2));
+	}
+	if (hint.alpha != hint.target) {
+		wl_event_source_timer_update(hint.timer, HINT_STEP_MS);
+	}
+}
+
+const char *seat_divider_hover(struct sway_seat *seat, bool on_gap) {
 	struct divider found[DIVIDERS_CAP];
-	int count = dividers_at_cursor(seat, found);
+	int count = on_gap ? dividers_at_cursor(seat, found) : 0;
+	hint_show(found, count);
 	return count ? dividers_image(found, count) : NULL;
 }
 
@@ -195,6 +315,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 					d->horiz ? WLR_EDGE_RIGHT : WLR_EDGE_BOTTOM, amount);
 		}
 	}
+	hint_show(e->dividers, e->count);
 	transaction_commit_dirty();
 }
 
@@ -254,6 +375,7 @@ bool seatop_begin_resize_divider(struct sway_seat *seat) {
 	seat->seatop_data = e;
 
 	cursor_set_image(seat->cursor, dividers_image(e->dividers, e->count), NULL);
+	hint_show(e->dividers, e->count);
 	transaction_commit_dirty();
 	wlr_seat_pointer_notify_clear_focus(seat->wlr_seat);
 	return true;

@@ -1686,6 +1686,7 @@ void seatop_end(struct sway_seat *seat) {
 	free(seat->seatop_data);
 	seat->seatop_data = NULL;
 	seat->seatop_impl = NULL;
+	seat_divider_hover(seat, false);
 }
 
 bool seatop_allows_set_cursor(struct sway_seat *seat) {

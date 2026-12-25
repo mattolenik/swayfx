@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs|zone ...]
+# Off-screen checks for the live tiling drag: test/live-drag.sh [live|corner|close|nowait|squash|tabout|tabs|zone|delay ...]
 # Each scenario runs the built sway headless with two terminals side by side, AAAA left and
 # BBBB right, and drags AAAA by its title bar through a virtual pointer.
 # Needs alacritty, jq, and rustop's click helper (statusbar/examples/click.rs, built).
@@ -31,6 +31,7 @@ output HEADLESS-1 mode 5120x1440 pos 0 0
 swaybg_command -
 default_border normal
 animation_duration_ms ${ANIM_MS:-0}
+$([ "$s" = delay ] || echo "tiling_drag_delay 200")
 exec sh -c 'printf "export XDG_RUNTIME_DIR=%s WAYLAND_DISPLAY=%s SWAYSOCK=%s\\n" "\$XDG_RUNTIME_DIR" "\$WAYLAND_DISPLAY" "\$SWAYSOCK" >$dir/env.tmp && mv $dir/env.tmp $dir/env'
 EOF
   XDG_RUNTIME_DIR="$dir/run" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
@@ -183,9 +184,37 @@ sc_zone() {
   wait "$drag_pid"
 }
 
+# How long the pointer rested before the latest move: from the last drop preview before it.
+rested() {
+  sed -n 's/^\([0-9]*\):\([0-9]*\):\([0-9]*\)\.\([0-9]*\) .*\(drop preview\|live move\).*/\1 \2 \3 \4 \5/p' "$dir/log" |
+    awk '{ t = (($1 * 60 + $2) * 60 + $3) * 1000 + $4 } $5 == "drop" { shown = t } $5 == "live" { d = t - shown } END { print d + 0 }'
+}
+
+# This scenario's config sets no delay: the pointer must rest 400 ms. tiling_drag_delay changes
+# that on a running sway, for the next drag.
+sc_delay() {
+  drag 1000 5000 10 700
+  sleep 1.4
+  got="$(rested)"
+  [ "$got" -ge 380 ] && [ "$got" -le 520 ] || no "the move came after $got ms of rest, not the default 400"
+  wait "$drag_pid"
+  sleep 0.3
+  [ "$(order)" = "BBBB AAAA" ] || no "windows are '$(order)' after the first drag"
+  swaymsg tiling_drag_delay 700 >/dev/null 2>&1 || no "tiling_drag_delay 700 was refused"
+  ! swaymsg tiling_drag_delay soon >/dev/null 2>&1 || no "tiling_drag_delay soon was accepted"
+  ! swaymsg tiling_drag_delay 0 >/dev/null 2>&1 || no "tiling_drag_delay 0 was accepted"
+  drag 3500 100 10 700
+  sleep 0.9
+  [ "$(grep -c 'live move' "$dir/log")" = 1 ] || no "the second move was made within 400 ms of rest"
+  sleep 0.8
+  got="$(rested)"
+  [ "$(grep -c 'live move' "$dir/log")" = 2 ] && [ "$got" -ge 680 ] && [ "$got" -le 820 ] || no "the second move came after $got ms of rest, not 700"
+  wait "$drag_pid"
+}
+
 failed=0
-for s in ${*:-live corner close nowait squash tabout tabs zone}; do
-  case "$s" in live | corner | close | nowait | squash | tabout | tabs | zone) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-live corner close nowait squash tabout tabs zone delay}; do
+  case "$s" in live | corner | close | nowait | squash | tabout | tabs | zone | delay) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"
