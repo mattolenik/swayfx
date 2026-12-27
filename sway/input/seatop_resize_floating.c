@@ -64,14 +64,14 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	struct sway_container_state *state = &con->current;
 	double border_width = 0.0;
 	if (con->current.border == B_NORMAL || con->current.border == B_PIXEL) {
-		border_width = state->border_thickness * 2;
+		border_width = container_get_border_space(state) * 2;
 	}
 	double border_height = 0.0;
 	if (con->current.border == B_NORMAL) {
 		border_height += container_titlebar_height();
-		border_height += state->border_thickness;
+		border_height += container_get_border_space(state);
 	} else if (con->current.border == B_PIXEL) {
-		border_height += state->border_thickness * 2;
+		border_height += container_get_border_space(state) * 2;
 	}
 
 	// Determine new width/height, and accommodate for floating min/max values

@@ -707,6 +707,13 @@ The default colors are:
 :  #000000
 :  #0c0c0c
 
+*border_inset* enable|disable
+	Draws the border of the focused window inward, over the edges of its
+	contents, in the _child_border_ colour of _client.focused_. Other windows
+	have no border then, and borders take no space, so windows keep their size
+	when the focus moves. The border lets clicks through to the window, so it
+	cannot be dragged to resize. The default is disable.
+
 *corner_radius* <radius>
 	Set corner radius in pixels. Without criteria this applies to every
 	window, open or opened later. With criteria, or from _for_window_, it

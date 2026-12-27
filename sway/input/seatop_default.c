@@ -79,7 +79,8 @@ static enum wlr_edges find_edge(struct sway_container *cont,
 	if (!cont->view || (surface && cont->view->surface != surface)) {
 		return WLR_EDGE_NONE;
 	}
-	if (cont->pending.border == B_NONE || !cont->pending.border_thickness ||
+	int border_space = container_get_border_space(&cont->pending);
+	if (cont->pending.border == B_NONE || !border_space ||
 			cont->pending.border == B_CSD) {
 		return WLR_EDGE_NONE;
 	}
@@ -88,16 +89,16 @@ static enum wlr_edges find_edge(struct sway_container *cont,
 	}
 
 	enum wlr_edges edge = 0;
-	if (cursor->cursor->x < cont->pending.x + cont->pending.border_thickness) {
+	if (cursor->cursor->x < cont->pending.x + border_space) {
 		edge |= WLR_EDGE_LEFT;
 	}
-	if (cursor->cursor->y < cont->pending.y + cont->pending.border_thickness) {
+	if (cursor->cursor->y < cont->pending.y + border_space) {
 		edge |= WLR_EDGE_TOP;
 	}
-	if (cursor->cursor->x >= cont->pending.x + cont->pending.width - cont->pending.border_thickness) {
+	if (cursor->cursor->x >= cont->pending.x + cont->pending.width - border_space) {
 		edge |= WLR_EDGE_RIGHT;
 	}
-	if (cursor->cursor->y >= cont->pending.y + cont->pending.height - cont->pending.border_thickness) {
+	if (cursor->cursor->y >= cont->pending.y + cont->pending.height - border_space) {
 		edge |= WLR_EDGE_BOTTOM;
 	}
 

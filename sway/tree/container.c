@@ -66,6 +66,8 @@ struct sway_container *container_create(struct sway_view *view) {
 	//       border everything gets disabled. We only render the content iff there
 	//       is a border as well)
 	//     - buffer used for output enter/leave events for foreign_toplevel
+	//     - dim rect
+	//     - inset border
 	bool failed = false;
 	c->scene_tree = alloc_scene_tree(root->staging, &failed);
 
@@ -93,6 +95,10 @@ struct sway_container *container_create(struct sway_view *view) {
 		c->dim_rect = alloc_rect_node(c->border.tree, &failed);
 		// Disable rect input
 		c->dim_rect->accepts_input = false;
+
+		// Last, so that it is above the view
+		c->border.inset = alloc_rect_node(c->border.tree, &failed);
+		c->border.inset->accepts_input = false;
 	}
 
 	if (!failed && !scene_descriptor_assign(&c->scene_tree->node,
@@ -282,6 +288,13 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.left, colors->child_border, alpha);
 		scene_rect_set_color(con->border.right, right, alpha);
 
+		enum sway_container_border border = con->current.border;
+		scene_rect_set_color(con->border.inset,
+			config->border_colors.focused.child_border, alpha);
+		wlr_scene_node_set_enabled(&con->border.inset->node, config->border_inset
+			&& (border == B_PIXEL || border == B_NORMAL)
+			&& (con->current.focused || container_is_current_parent_focused(con)));
+
 		float *shadow_color = view_is_urgent(con->view) || con->current.focused ?
 				config->shadow_color : config->shadow_inactive_color;
 		scene_shadow_set_color(con->shadow, shadow_color, alpha);
@@ -321,7 +334,7 @@ void container_update_itself_and_parents(struct sway_container *con) {
 
 static struct fx_corner_radii get_titlebar_corners(struct sway_container *con) {
 	int radius = container_has_corner_radius(con) ? con->corner_radius +
-		con->current.border_thickness - config->titlebar_border_thickness : 0;
+		container_get_border_space(&con->current) - config->titlebar_border_thickness : 0;
 	struct fx_corner_radii corners = corner_radii_top(radius);
 
 	enum sway_container_layout layout;
@@ -1151,7 +1164,7 @@ void container_set_geometry_from_content(struct sway_container *con) {
 	size_t top = 0;
 
 	if (con->pending.border != B_CSD && !con->pending.fullscreen_mode) {
-		border_width = con->pending.border_thickness * (con->pending.border != B_NONE);
+		border_width = container_get_border_space(&con->pending) * (con->pending.border != B_NONE);
 		top = con->pending.border == B_NORMAL ?
 			container_titlebar_height() : border_width;
 	}
@@ -2027,6 +2040,10 @@ bool container_has_shadow(struct sway_container *con) {
 	bool has_gaps = gaps.top > 0 || gaps.right > 0 || gaps.bottom > 0 || gaps.left > 0;
 
 	return (container_is_floating_or_child(con) || has_gaps) && shadow_enabled;
+}
+
+int container_get_border_space(const struct sway_container_state *state) {
+	return config->border_inset ? 0 : state->border_thickness;
 }
 
 bool container_has_corner_radius(struct sway_container *con) {

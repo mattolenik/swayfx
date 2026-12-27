@@ -91,6 +91,7 @@ struct sway_container {
 		struct wlr_scene_rect *bottom;
 		struct wlr_scene_rect *left;
 		struct wlr_scene_rect *right;
+		struct wlr_scene_rect *inset; // the one drawn with border_inset
 	} border;
 
 	struct wlr_scene_blur *blur;
@@ -400,5 +401,10 @@ void container_update_itself_and_parents(struct sway_container *con);
 bool container_has_shadow(struct sway_container *con);
 
 bool container_has_corner_radius(struct sway_container *con);
+
+/**
+ * The space the border takes around the view: none with border_inset.
+ */
+int container_get_border_space(const struct sway_container_state *state);
 
 #endif

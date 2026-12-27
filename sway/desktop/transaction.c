@@ -549,11 +549,12 @@ static void _arrange_container(struct sway_container *con,
 	bool has_corner_radius = container_has_corner_radius(con);
 
 	if (container_has_shadow(con)) {
-		int corner_radius = has_corner_radius ? con->corner_radius + con->current.border_thickness : 0;
+		int corner_radius = has_corner_radius ? con->corner_radius + container_get_border_space(&con->current) : 0;
 		if (!con->view && title_bar) {
 			// Stacking/Tabbed containers don't have a border_thickness, so we
 			// use the config default
-			corner_radius = con->corner_radius + config->border_thickness;
+			corner_radius = con->corner_radius +
+				(config->border_inset ? 0 : config->border_thickness);
 		}
 
 		wlr_scene_shadow_set_size(con->shadow,
@@ -589,7 +590,7 @@ static void _arrange_container(struct sway_container *con,
 		int corner_radius = has_corner_radius ? con->corner_radius : 0;
 		int vert_border_offset = corner_radius;
 		int border_top = container_titlebar_height();
-		int border_width = con->current.border_thickness;
+		int border_width = container_get_border_space(&con->current);
 
 		if (title_bar && con->current.border != B_NORMAL) {
 			wlr_scene_node_set_enabled(&con->title_bar.tree->node, false);
@@ -599,6 +600,7 @@ static void _arrange_container(struct sway_container *con,
 		}
 
 		if (con->current.border == B_NORMAL) {
+			container_update(con);
 			vert_border_offset = 0;
 			if (title_bar) {
 				arrange_title_bar(con, 0, 0, width, border_top);
@@ -708,6 +710,29 @@ static void _arrange_container(struct sway_container *con,
 				has_titlebar ? corner_radii_bottom(con->corner_radius) : corner_radii_all(con->corner_radius)
 			);
 		}
+
+		// Inset border: a ring over the content, open at the sides without a border
+		bool has_title = !title_bar || con->current.border == B_NORMAL;
+		int inset = MIN(con->current.border_thickness, MIN(content_width, content_height) / 2);
+		int inset_left = con->current.border_left ? inset : 0;
+		int inset_right = con->current.border_right ? inset : 0;
+		int inset_top = con->current.border_top && !has_title ? inset : 0;
+		int inset_bottom = con->current.border_bottom ? inset : 0;
+		int inner_radius = MAX(0, corner_radius - inset);
+		wlr_scene_node_set_position(&con->border.inset->node, border_left, border_top);
+		wlr_scene_rect_set_size(con->border.inset, content_width, content_height);
+		wlr_scene_rect_set_corner_radii(con->border.inset, has_title ?
+			corner_radii_bottom(corner_radius) : corner_radii_all(corner_radius));
+		wlr_scene_rect_set_clipped_region(con->border.inset, (struct clipped_region) {
+			.corners = has_title ?
+				corner_radii_bottom(inner_radius) : corner_radii_all(inner_radius),
+			.area = {
+				.x = inset_left,
+				.y = inset_top,
+				.width = content_width - inset_left - inset_right,
+				.height = content_height - inset_top - inset_bottom,
+			}
+		});
 
 		// make sure to reparent, it's possible that the client just came out of
 		// fullscreen mode where the parent of the surface is not the container

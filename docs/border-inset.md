@@ -1,0 +1,29 @@
+# Inset borders
+
+`border_inset enable|disable` (default `disable`), in the config or over IPC. It reaches every open
+window at once.
+
+With it enabled a border is drawn inward, over the edges of the window's contents, and only on the
+focused window. It has the thickness that `border pixel N` or `default_border` gives, the
+`child_border` colour of `client.focused` (alpha works), and follows `corner_radius`.
+
+## What differs from a normal border
+
+- **No space.** The contents fill the whole container, so nothing resizes when the focus moves.
+  `container_get_border_space()` is 0 then, and everything that lays out, resizes or hit-tests
+  windows asks it instead of reading `border_thickness`.
+- **No other colours.** `client.unfocused`, `client.focused_inactive`, `client.urgent` and the split
+  indicator colour are not used for it. Title bars still use theirs.
+- **Clicks pass through** to the window. So the border cannot be dragged to resize; gaps can (see
+  [dividers](dividers.md)).
+- `hide_edge_borders` leaves the ring open at those sides. In a tabbed or stacked container, and
+  with `border normal`, it is open at the top, where the title bar is.
+
+It is one scene rect per window with its middle clipped out, above the view and the dimming, below
+popups.
+
+## Test
+
+`test/border-inset.sh` runs the built sway headless and reads pixels at the windows' edges: which
+window has the border and how thick it is, rounded corners, tabbed, `border normal`, floating and
+fullscreen windows, a click through the border, and the way back to normal borders.

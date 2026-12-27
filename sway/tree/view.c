@@ -420,6 +420,7 @@ void view_autoconfigure(struct sway_view *view) {
 		}
 	}
 
+	int border_space = container_get_border_space(&con->pending);
 	double x, y, width, height;
 	switch (con->pending.border) {
 	default:
@@ -431,29 +432,29 @@ void view_autoconfigure(struct sway_view *view) {
 		height = con->pending.height - y_offset;
 		break;
 	case B_PIXEL:
-		x = con->pending.x + con->pending.border_thickness * con->pending.border_left;
-		y = con->pending.y + con->pending.border_thickness * con->pending.border_top + y_offset;
+		x = con->pending.x + border_space * con->pending.border_left;
+		y = con->pending.y + border_space * con->pending.border_top + y_offset;
 		width = con->pending.width
-			- con->pending.border_thickness * con->pending.border_left
-			- con->pending.border_thickness * con->pending.border_right;
+			- border_space * con->pending.border_left
+			- border_space * con->pending.border_right;
 		height = con->pending.height - y_offset
-			- con->pending.border_thickness * con->pending.border_top
-			- con->pending.border_thickness * con->pending.border_bottom;
+			- border_space * con->pending.border_top
+			- border_space * con->pending.border_bottom;
 		break;
 	case B_NORMAL:
 		// Height is: 1px border + 3px pad + title height + 3px pad + 1px border
-		x = con->pending.x + con->pending.border_thickness * con->pending.border_left;
+		x = con->pending.x + border_space * con->pending.border_left;
 		width = con->pending.width
-			- con->pending.border_thickness * con->pending.border_left
-			- con->pending.border_thickness * con->pending.border_right;
+			- border_space * con->pending.border_left
+			- border_space * con->pending.border_right;
 		if (y_offset) {
 			y = con->pending.y + y_offset;
 			height = con->pending.height - y_offset
-				- con->pending.border_thickness * con->pending.border_bottom;
+				- border_space * con->pending.border_bottom;
 		} else {
 			y = con->pending.y + container_titlebar_height();
 			height = con->pending.height - container_titlebar_height()
-				- con->pending.border_thickness * con->pending.border_bottom;
+				- border_space * con->pending.border_bottom;
 		}
 		break;
 	}
