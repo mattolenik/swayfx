@@ -2,12 +2,15 @@
 # Off-screen check of `border_inset`: test/border-inset.sh
 # Runs the built sway headless with two terminals side by side and 4 px borders, green for the
 # focused window and red for the rest, and reads pixels at the windows' edges.
-# Needs alacritty, jq, grim, swaybg, and rustop's click helper (statusbar/examples/click.rs, built).
+# Needs alacritty, jq, grim, swaybg, and from rustop, built: the click helper
+# (statusbar/examples/click.rs) and woodhouse.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sway_bin="${SWAY:-$here/build/sway/sway}"
 click="${RUSTOP:-$HOME/widgets/rustop}/statusbar/target/release/examples/click"
 [ -x "$sway_bin" ] || { echo "no sway at $sway_bin" >&2; exit 2; }
+woodhouse="${RUSTOP:-$HOME/widgets/rustop}/woodhouse/target/release/woodhouse"
+[ -x "$woodhouse" ] || { echo "no woodhouse at $woodhouse" >&2; exit 2; }
 [ -x "$click" ] || { echo "no click helper at $click" >&2; exit 2; }
 # Never fall through to the session this is run from.
 unset WAYLAND_DISPLAY SWAYSOCK DISPLAY
@@ -102,6 +105,17 @@ sm '[all] corner_radius 24'
 at "rounded: the corner" 17 17 blue
 at "rounded: on the curve" 25 25 green
 at "rounded: inside the curve" 34 34 window
+# No width: nothing at all, on the curve either.
+none() {
+  n="$(grim -g "16,16 40x40" -t ppm - | tail -c 4800 | od -An -v -tu1 -w3 | awk '$2 > $1 + 20 && $2 > $3 + 20' | wc -l)"
+  [ "$n" = 0 ] || no "$1: $n green pixels at the corner"
+}
+sm '[title=AAAA] border pixel 0'
+none "0 px"
+sm border_inset disable
+none "0 px, not inset"
+sm border_inset enable
+sm '[title=AAAA] border pixel 4'
 sm '[all] corner_radius 0'
 sm gaps inner all set 0
 
@@ -123,7 +137,26 @@ sm '[title=AAAA] fullscreen disable'
 sm '[title=AAAA] floating disable'
 sm '[title=AAAA] move left'
 
+# A launcher or a bar's menu that takes the keyboard takes the focus, and gives it back.
 sm '[title=BBBB] focus'
+at "before a launcher" 2561 100 green
+# woodhouse, in a home of its own: the real one holds its history.
+mkdir -p "$dir/home"
+env HOME="$dir/home" XDG_STATE_HOME="$dir/home/state" XDG_CONFIG_HOME="$dir/home/config" XDG_DATA_HOME="$dir/home/data" \
+  XDG_CACHE_HOME="$dir/home/cache" "$woodhouse" daemon >/dev/null 2>&1 &
+launcher="$!"
+pids="$pids $launcher"
+sleep 1
+"$woodhouse" apps || no "woodhouse did not open"
+sleep 1
+# It dims the screen, border and all, so any green counts.
+set -- $(grim -g "2561,100 1x1" -t ppm - | tail -c 3 | od -An -tu1)
+[ "$2" -le $(($1 + 20)) ] || no "under a launcher: BBBB still has its border ($*)"
+[ "$1" != 24 ] || no "woodhouse did not dim the screen, so it is not open"
+kill "$launcher"
+sleep 0.5
+at "after a launcher" 2561 100 green
+
 sm border_inset disable
 outside "disabled again"
 

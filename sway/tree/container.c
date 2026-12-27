@@ -292,6 +292,8 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.inset,
 			config->border_colors.focused.child_border, alpha);
 		wlr_scene_node_set_enabled(&con->border.inset->node, config->border_inset
+			// Rounded, a ring without a width still leaves pixels on the curve
+			&& con->current.border_thickness > 0
 			&& (border == B_PIXEL || border == B_NORMAL)
 			&& (con->current.focused || container_is_current_parent_focused(con)));
 
@@ -2036,10 +2038,7 @@ bool container_has_shadow(struct sway_container *con) {
 		return shadow_enabled;
 	}
 
-	struct side_gaps gaps = con->current.workspace->current_gaps;
-	bool has_gaps = gaps.top > 0 || gaps.right > 0 || gaps.bottom > 0 || gaps.left > 0;
-
-	return (container_is_floating_or_child(con) || has_gaps) && shadow_enabled;
+	return container_is_floating_or_child(con) && shadow_enabled;
 }
 
 int container_get_border_space(const struct sway_container_state *state) {

@@ -31,9 +31,14 @@ shadows disable` for the old meaning.
 
 `shadow_offset` set the value and never re-arranged; it now does.
 
+## Shadows are for floating windows
+
+Tiled windows have no shadow here. Upstream gives them one when the workspace has gaps at the
+screen's edges, where it falls on the window beside it.
+
 ## Test
 
-`test/shadows.sh` runs the built sway headless on a red background and reads a pixel in the gap
-beside a window on each of two workspaces: after `shadows enable`, for a window opened
-afterwards, after `shadow_offset`, after `[title=AAAA] shadows disable`, and after `reload`.
+`test/shadows.sh` runs the built sway headless on a red background and reads a pixel beside a
+floating window on each of two workspaces: after `shadows enable`, for a window opened
+afterwards, after `shadow_offset`, after `[title=AAAA] shadows disable`, for a tiled window, and after `reload`.
 It needs `alacritty`, `jq`, `grim` and `swaybg`.

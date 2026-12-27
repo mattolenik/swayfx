@@ -1,7 +1,7 @@
 #!/bin/sh
 # Off-screen check that the shadow commands reach open windows: test/shadows.sh
-# Runs the built sway headless on a red background with 16 px gaps, a window on each of two
-# workspaces, and reads a pixel in the gap 6 px left of each window: pure red means no shadow.
+# Runs the built sway headless on a red background with 16 px gaps, a floating window on each of
+# two workspaces, and reads a pixel 6 px left of each window: pure red means no shadow.
 # Needs alacritty, jq, grim and swaybg.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +20,7 @@ output HEADLESS-1 mode 1600x900 pos 0 0
 output * bg #ff0000 solid_color
 default_border none
 gaps inner 16
+for_window [app_id="Alacritty"] floating enable
 shadows disable
 exec sh -c 'printf "export XDG_RUNTIME_DIR=%s WAYLAND_DISPLAY=%s SWAYSOCK=%s\\n" "\$XDG_RUNTIME_DIR" "\$WAYLAND_DISPLAY" "\$SWAYSOCK" >$dir/env.tmp && mv $dir/env.tmp $dir/env'
 CFG
@@ -83,6 +84,12 @@ swaymsg shadow_offset 0 0 >/dev/null
 swaymsg '[title="^AAAA$"] shadows disable' >/dev/null
 open 4 MMMM
 expect "after [title=AAAA] shadows disable" AAAA no BBBB yes NNNN yes MMMM yes
+
+# Tiled windows have none, gaps or not; one that floats again has it back.
+swaymsg '[title="^BBBB$"] floating disable' >/dev/null
+expect "tiled" BBBB no NNNN yes
+swaymsg '[title="^BBBB$"] floating enable' >/dev/null
+expect "floating again" BBBB yes
 
 # A reload puts every window back to the config's value.
 swaymsg reload >/dev/null

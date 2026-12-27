@@ -740,7 +740,8 @@ The default colors are:
 	The color to dim inactive urgent windows with. Example color: #900000FF
 
 *shadows* enable|disable
-	Sets whether or not shadows should be drawn. Without criteria this
+	Sets whether or not shadows should be drawn. Only
+	floating windows have them. Without criteria this
 	applies to every window, open or opened later. With criteria, or from
 	_for_window_, it applies to the matching windows only, until the next
 	_shadows_ without criteria or the next reload.

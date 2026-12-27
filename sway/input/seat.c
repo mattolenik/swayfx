@@ -1286,6 +1286,8 @@ void seat_set_focus_surface(struct sway_seat *seat,
 		struct sway_node *focus = seat_get_focus(seat);
 		seat_send_unfocus(focus, seat);
 		seat->has_focus = false;
+		// Redraw it without the focused window's border
+		node_set_dirty(focus);
 	}
 
 	if (surface) {

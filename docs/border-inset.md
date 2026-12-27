@@ -16,6 +16,9 @@ focused window. It has the thickness that `border pixel N` or `default_border` g
   indicator colour are not used for it. Title bars still use theirs.
 - **Clicks pass through** to the window. So the border cannot be dragged to resize; gaps can (see
   [dividers](dividers.md)).
+- **A launcher or a bar's menu that takes the keyboard takes the border away** until it closes.
+  This goes for normal borders too, which then have the `client.focused_inactive` colours; upstream
+  the window kept the focused ones.
 - `hide_edge_borders` leaves the ring open at those sides. In a tabbed or stacked container, and
   with `border normal`, it is open at the top, where the title bar is.
 
@@ -26,4 +29,4 @@ popups.
 
 `test/border-inset.sh` runs the built sway headless and reads pixels at the windows' edges: which
 window has the border and how thick it is, rounded corners, tabbed, `border normal`, floating and
-fullscreen windows, a click through the border, and the way back to normal borders.
+fullscreen windows, a click through the border, a launcher taking the focus and giving it back, and the way back to normal borders.

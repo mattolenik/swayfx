@@ -1,5 +1,5 @@
 #!/bin/sh
-# Off-screen checks for draggable dividers: test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]
+# Off-screen checks for draggable dividers: test/dividers.sh [pair|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]
 # Each scenario runs the built sway headless on a 5120x1440 output with no borders and, set at
 # runtime, 16 px inner gaps (sway puts the inner gap at the workspace's edges too, so the
 # windows span 16..5104 by 16..1424), and drags in the gaps with the left button through a
@@ -76,14 +76,6 @@ sc_pair() {
   is "AAAA's width" "$(get AAAA width)" 2836
   is "BBBB's width" "$(get BBBB width)" 2236
   [ "$(focused)" = "$was" ] || no "focus went from $was to $(focused)"
-}
-
-# The same with shadows on: a window's shadow lies over the gap, and the gap still drags.
-sc_shadow() {
-  sm shadows enable
-  sm corner_radius 8
-  sleep 0.3
-  sc_pair
 }
 
 # AAAA | BBBB over CCCC. One divider between the columns, over the whole height; the gap
@@ -256,8 +248,8 @@ sc_nohint() {
 }
 
 failed=0
-for s in ${*:-pair shadow column vertex tee outer locked stale hint plus tjoin nohint}; do
-  case "$s" in pair | shadow | column | vertex | tee | outer | locked | stale | hint | plus | tjoin | nohint) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
+for s in ${*:-pair column vertex tee outer locked stale hint plus tjoin nohint}; do
+  case "$s" in pair | column | vertex | tee | outer | locked | stale | hint | plus | tjoin | nohint) ;; *) echo "unknown scenario $s" >&2; exit 2 ;; esac
   start
   ok=0
   "sc_$s"

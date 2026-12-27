@@ -38,7 +38,6 @@ either way. It is on by default.
 There are no other commands or settings. The dividers are the inner gaps:
 `swaymsg gaps inner all set 16` turns them on for every open workspace, `gaps inner all set 0`
 turns them off. A workspace without inner gaps, or one showing a fullscreen window, has none.
-Windows keep their shadows: a shadow over a gap does not block the drag.
 
 ## Source
 
@@ -51,7 +50,7 @@ Windows keep their shadows: a shadow over a gap does not block the drag.
 
 ## Test
 
-`test/dividers.sh [pair|shadow|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]` runs the built sway headless, with
+`test/dividers.sh [pair|column|vertex|tee|outer|locked|stale|hint|plus|tjoin|nohint ...]` runs the built sway headless, with
 a runtime directory of its own, sets the gaps at runtime, drags with a virtual pointer and
 compares window sizes. It needs `alacritty`, `jq`, `grim`, `swaylock`, and the click helper built from
 `statusbar/examples/click.rs` in rustop (`RUSTOP` names the checkout if it is not
