@@ -7,7 +7,7 @@
 #include "sway/tree/container.h"
 #include "sway/tree/root.h"
 
-static const char usage[] = "Expected 'border_line none' or 'border_line "
+static const char usage[] = "Expected '%s none' or '%s "
 	"<top|bottom|left|right> <linear|smooth|gaussian> <position> <opacity> "
 	"[<position> <opacity>]...'";
 
@@ -22,23 +22,24 @@ static bool parse_unit(const char *arg, float *out) {
 	return *arg && !*end && *out >= 0 && *out <= 1;
 }
 
-struct cmd_results *cmd_border_line(int argc, char **argv) {
+static struct cmd_results *set_line(struct border_line *into, const char *name,
+		int argc, char **argv) {
 	struct cmd_results *error = NULL;
-	if ((error = checkarg(argc, "border_line", EXPECTED_AT_LEAST, 1))) {
+	if ((error = checkarg(argc, name, EXPECTED_AT_LEAST, 1))) {
 		return error;
 	}
 
 	struct border_line line = {0};
 	if (strcmp(argv[0], "none") == 0) {
 		if (argc != 1) {
-			return cmd_results_new(CMD_INVALID, usage);
+			return cmd_results_new(CMD_INVALID, usage, name, name);
 		}
 	} else {
 		static const char *edges[] = {"top", "bottom", "left", "right"};
 		static const char *curves[] = {"linear", "smooth", "gaussian"};
 		// At least one point, and each has a position and an opacity
 		if (argc < 4 || argc % 2 != 0) {
-			return cmd_results_new(CMD_INVALID, usage);
+			return cmd_results_new(CMD_INVALID, usage, name, name);
 		}
 		line.curve = -1;
 		for (int i = 0; i < 4; i++) {
@@ -52,12 +53,12 @@ struct cmd_results *cmd_border_line(int argc, char **argv) {
 			}
 		}
 		if (line.edge == BORDER_LINE_NONE || line.curve < 0) {
-			return cmd_results_new(CMD_INVALID, usage);
+			return cmd_results_new(CMD_INVALID, usage, name, name);
 		}
 		line.count = (argc - 2) / 2;
 		if (line.count > BORDER_LINE_MAX_POINTS) {
 			return cmd_results_new(CMD_INVALID,
-				"border_line takes %d points at most", BORDER_LINE_MAX_POINTS);
+				"%s takes %d points at most", name, BORDER_LINE_MAX_POINTS);
 		}
 		for (int i = 0; i < line.count; i++) {
 			if (!parse_unit(argv[2 + 2 * i], &line.pos[i])
@@ -72,7 +73,7 @@ struct cmd_results *cmd_border_line(int argc, char **argv) {
 		}
 	}
 
-	config->border_line = line;
+	*into = line;
 
 	if (config->active) {
 		// The size of the line, then which windows show it, and with which buffer
@@ -81,4 +82,12 @@ struct cmd_results *cmd_border_line(int argc, char **argv) {
 	}
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
+}
+
+struct cmd_results *cmd_border_line(int argc, char **argv) {
+	return set_line(&config->border_line, "border_line", argc, argv);
+}
+
+struct cmd_results *cmd_border_line_hover(int argc, char **argv) {
+	return set_line(&config->border_line_hover, "border_line_hover", argc, argv);
 }

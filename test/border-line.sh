@@ -163,6 +163,29 @@ green "rounded: the line's start" 42 17 255
 sm '[all] corner_radius 0'
 sm gaps inner all set 0
 
+# border_line_hover: a line of its own on the window under the pointer, unless that has the focus.
+# AAAA has it, with a line that is opaque all along, and the pointer is on AAAA.
+sm border_line_hover top linear 0.25 0 0.5 0.5 0.75 0
+green "hover: not on the window the pointer is not on" 3840 1 0
+# The helper has no bare move: a drag from AAAA that is let go over BBBB leaves the pointer there.
+"$click" drag 1280 3840 700 700
+sleep 0.4
+green "hover: the middle, half see-through" 3840 1 128
+green "hover: 0.375" 3520 1 64
+green "hover: before its first point" 3072 1 0
+green "hover: the focused window keeps its own line" 256 1 255
+"$click" 3840 700
+sleep 0.4
+green "hover: clicked, the focus's line instead" 3072 1 255
+green "hover: none where the pointer was" 1280 1 0
+"$click" drag 3840 1280 700 700
+sleep 0.4
+green "hover: back on AAAA" 1280 1 128
+sm border_line_hover none
+green "hover: none" 1280 1 0
+refused border_line_hover top wavy 0 1
+sm '[title=AAAA] focus'
+
 refused border_line
 refused border_line top
 refused border_line top linear
@@ -193,6 +216,18 @@ sm border_inset disable
 got="$(swaymsg -t get_tree | jq -r '.. | select(.pid? != null and .name == "AAAA") | .window_rect.width')"
 [ "$got" = 2552 ] || no "not inset: AAAA's contents are $got wide, not 2552"
 green "not inset: the border, left" 1 700 255
+
+# The window under the pointer closes: sway goes on, and the next move finds another.
+sm border_inset enable
+sm border_line_hover top linear 0 1 1 1
+"$click" drag 1280 3840 700 700
+sleep 0.4
+green "hover, before it closes" 3840 1 255
+sm '[title=BBBB] kill'
+"$click" 2560 700
+sleep 0.4
+swaymsg -t get_version >/dev/null 2>&1 || no "sway is gone after the window under the pointer closed"
+green "AAAA, alone and focused" 2560 1 255
 
 if [ $failed = 0 ]; then echo PASS; rm -rf "$dir"; else echo "FAIL, log in $dir" >&2; fi
 exit $failed

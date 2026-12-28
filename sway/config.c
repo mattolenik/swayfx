@@ -292,6 +292,7 @@ static void config_defaults(struct sway_config *config) {
 	config->tiling_drag_delay = 400;
 	config->border_inset = false;
 	config->border_line = (struct border_line){0};
+	config->border_line_hover = (struct border_line){0};
 	config->divider_hint = true;
 	config->primary_selection = true;
 

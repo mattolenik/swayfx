@@ -25,10 +25,28 @@
 #include "log.h"
 #include "stringop.h"
 
+// shortcut: one for all seats, per seat when a second pointer matters
+static struct sway_container *hovered;
+
 // Clicks on the line of border_line go to the window under it
 static bool line_accepts_no_input(struct wlr_scene_buffer *buffer,
 		double *sx, double *sy) {
 	return false;
+}
+
+static struct wlr_scene_buffer *alloc_line(struct wlr_scene_tree *parent,
+		bool *failed) {
+	if (*failed) {
+		return NULL;
+	}
+	struct wlr_scene_buffer *line = wlr_scene_buffer_create(parent, NULL);
+	if (line) {
+		line->point_accepts_input = line_accepts_no_input;
+	} else {
+		sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_buffer");
+		*failed = true;
+	}
+	return line;
 }
 
 static struct wlr_scene_rect *alloc_rect_node(struct wlr_scene_tree *parent,
@@ -107,15 +125,8 @@ struct sway_container *container_create(struct sway_view *view) {
 		if (c->border.inset) {
 			c->border.inset->accepts_input = false;
 		}
-		if (!failed) {
-			c->border.line = wlr_scene_buffer_create(c->border.tree, NULL);
-			if (c->border.line) {
-				c->border.line->point_accepts_input = line_accepts_no_input;
-			} else {
-				sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_buffer");
-				failed = true;
-			}
-		}
+		c->border.line = alloc_line(c->border.tree, &failed);
+		c->border.hover_line = alloc_line(c->border.tree, &failed);
 	}
 
 	if (!failed && !scene_descriptor_assign(&c->scene_tree->node,
@@ -266,19 +277,40 @@ void container_update_inset_border(struct sway_container *con) {
 		return;
 	}
 	enum sway_container_border border = con->current.border;
-	bool inset = config->border_inset
+	bool drawn = config->border_inset
 		// Rounded, a ring without a width still leaves pixels on the curve
 		&& con->current.border_thickness > 0
-		&& (border == B_PIXEL || border == B_NORMAL)
-		&& (con->current.focused || container_is_current_parent_focused(con));
+		&& (border == B_PIXEL || border == B_NORMAL);
+	bool focused = con->current.focused || container_is_current_parent_focused(con);
+	bool inset = drawn && focused;
 	bool line = config->border_line.edge != BORDER_LINE_NONE;
 	wlr_scene_node_set_enabled(&con->border.inset->node, inset && !line);
 
 	// The buffer changes with the line and the colour, so set it each time
 	struct wlr_buffer *buffer = inset && line && con->border.line_length > 0 ?
-		border_line_buffer() : NULL;
+		border_line_buffer(false) : NULL;
 	wlr_scene_buffer_set_buffer(con->border.line, buffer);
 	wlr_scene_node_set_enabled(&con->border.line->node, buffer != NULL);
+
+	// Under the pointer, the window a click would give the focus to
+	buffer = drawn && !focused && con == hovered && con->border.hover_length > 0 ?
+		border_line_buffer(true) : NULL;
+	wlr_scene_buffer_set_buffer(con->border.hover_line, buffer);
+	wlr_scene_node_set_enabled(&con->border.hover_line->node, buffer != NULL);
+}
+
+void container_set_hovered(struct sway_container *con) {
+	struct sway_container *before = hovered;
+	if (con == before) {
+		return;
+	}
+	hovered = con;
+	if (before) {
+		container_update_inset_border(before);
+	}
+	if (con) {
+		container_update_inset_border(con);
+	}
 }
 
 void container_update(struct sway_container *con) {
@@ -328,6 +360,7 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.inset,
 			config->border_colors.focused.child_border, alpha);
 		wlr_scene_buffer_set_opacity(con->border.line, alpha);
+		wlr_scene_buffer_set_opacity(con->border.hover_line, alpha);
 		container_update_inset_border(con);
 
 		float *shadow_color = view_is_urgent(con->view) || con->current.focused ?
@@ -618,6 +651,11 @@ void container_destroy(struct sway_container *con) {
 
 	if (con->animation_state.animation.initialized) {
 		finish_animation(&con->animation_state.animation);
+	}
+
+	// Until here it can still be under the pointer, as it closes
+	if (hovered == con) {
+		hovered = NULL;
 	}
 
 	free(con->title);

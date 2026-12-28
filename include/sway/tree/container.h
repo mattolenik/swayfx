@@ -94,6 +94,8 @@ struct sway_container {
 		struct wlr_scene_rect *inset; // the one drawn with border_inset
 		struct wlr_scene_buffer *line; // in its place with border_line
 		int line_length; // 0 if this container has no room for one
+		struct wlr_scene_buffer *hover_line; // border_line_hover's
+		int hover_length;
 	} border;
 
 	struct wlr_scene_blur *blur;
@@ -414,5 +416,10 @@ int container_get_border_space(const struct sway_container_state *state);
  * line of border_line.
  */
 void container_update_inset_border(struct sway_container *con);
+
+/**
+ * The container the pointer is over, or NULL: the one border_line_hover marks.
+ */
+void container_set_hovered(struct sway_container *con);
 
 #endif
