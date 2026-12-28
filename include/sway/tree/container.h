@@ -92,6 +92,8 @@ struct sway_container {
 		struct wlr_scene_rect *left;
 		struct wlr_scene_rect *right;
 		struct wlr_scene_rect *inset; // the one drawn with border_inset
+		struct wlr_scene_buffer *line; // in its place with border_line
+		int line_length; // 0 if this container has no room for one
 	} border;
 
 	struct wlr_scene_blur *blur;
@@ -406,5 +408,11 @@ bool container_has_corner_radius(struct sway_container *con);
  * The space the border takes around the view: none with border_inset.
  */
 int container_get_border_space(const struct sway_container_state *state);
+
+/**
+ * Shows the inset border the container is to have, if any: the ring or the
+ * line of border_line.
+ */
+void container_update_inset_border(struct sway_container *con);
 
 #endif

@@ -58,6 +58,7 @@ static const struct cmd_handler handlers[] = {
 	{ "blur_saturation", cmd_blur_saturation },
 	{ "blur_xray", cmd_blur_xray },
 	{ "border_inset", cmd_border_inset },
+	{ "border_line", cmd_border_line },
 	{ "client.background", cmd_client_noop },
 	{ "client.focused", cmd_client_focused },
 	{ "client.focused_inactive", cmd_client_focused_inactive },

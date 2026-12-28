@@ -299,7 +299,10 @@ void output_configure_scene(struct sway_output *output, struct wlr_scene_node *n
 		// We don't want to damage outputs that aren't our current output that
 		// we're configuring
 		if (output) {
-			buffer->filter_mode = get_scale_filter(output, buffer);
+			// The line of border_line is a curve stretched along the edge:
+			// smooth, whatever the output's scale_filter
+			buffer->filter_mode = closest_con && buffer == closest_con->border.line ?
+				WLR_SCALE_FILTER_BILINEAR : get_scale_filter(output, buffer);
 		}
 
 		wlr_scene_buffer_set_opacity(buffer, opacity);

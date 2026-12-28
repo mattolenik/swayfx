@@ -25,6 +25,12 @@
 #include "log.h"
 #include "stringop.h"
 
+// Clicks on the line of border_line go to the window under it
+static bool line_accepts_no_input(struct wlr_scene_buffer *buffer,
+		double *sx, double *sy) {
+	return false;
+}
+
 static struct wlr_scene_rect *alloc_rect_node(struct wlr_scene_tree *parent,
 		bool *failed) {
 	if (*failed) {
@@ -98,7 +104,18 @@ struct sway_container *container_create(struct sway_view *view) {
 
 		// Last, so that it is above the view
 		c->border.inset = alloc_rect_node(c->border.tree, &failed);
-		c->border.inset->accepts_input = false;
+		if (c->border.inset) {
+			c->border.inset->accepts_input = false;
+		}
+		if (!failed) {
+			c->border.line = wlr_scene_buffer_create(c->border.tree, NULL);
+			if (c->border.line) {
+				c->border.line->point_accepts_input = line_accepts_no_input;
+			} else {
+				sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_buffer");
+				failed = true;
+			}
+		}
 	}
 
 	if (!failed && !scene_descriptor_assign(&c->scene_tree->node,
@@ -244,6 +261,26 @@ static void scene_shadow_set_color(struct wlr_scene_shadow *shadow,
 	wlr_scene_shadow_set_color(shadow, premultiplied);
 }
 
+void container_update_inset_border(struct sway_container *con) {
+	if (!con->view) {
+		return;
+	}
+	enum sway_container_border border = con->current.border;
+	bool inset = config->border_inset
+		// Rounded, a ring without a width still leaves pixels on the curve
+		&& con->current.border_thickness > 0
+		&& (border == B_PIXEL || border == B_NORMAL)
+		&& (con->current.focused || container_is_current_parent_focused(con));
+	bool line = config->border_line.edge != BORDER_LINE_NONE;
+	wlr_scene_node_set_enabled(&con->border.inset->node, inset && !line);
+
+	// The buffer changes with the line and the colour, so set it each time
+	struct wlr_buffer *buffer = inset && line && con->border.line_length > 0 ?
+		border_line_buffer() : NULL;
+	wlr_scene_buffer_set_buffer(con->border.line, buffer);
+	wlr_scene_node_set_enabled(&con->border.line->node, buffer != NULL);
+}
+
 void container_update(struct sway_container *con) {
 	struct border_colors *colors = container_get_current_colors(con);
 	list_t *siblings = NULL;
@@ -288,14 +325,10 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.left, colors->child_border, alpha);
 		scene_rect_set_color(con->border.right, right, alpha);
 
-		enum sway_container_border border = con->current.border;
 		scene_rect_set_color(con->border.inset,
 			config->border_colors.focused.child_border, alpha);
-		wlr_scene_node_set_enabled(&con->border.inset->node, config->border_inset
-			// Rounded, a ring without a width still leaves pixels on the curve
-			&& con->current.border_thickness > 0
-			&& (border == B_PIXEL || border == B_NORMAL)
-			&& (con->current.focused || container_is_current_parent_focused(con)));
+		wlr_scene_buffer_set_opacity(con->border.line, alpha);
+		container_update_inset_border(con);
 
 		float *shadow_color = view_is_urgent(con->view) || con->current.focused ?
 				config->shadow_color : config->shadow_inactive_color;
