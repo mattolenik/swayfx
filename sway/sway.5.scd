@@ -727,6 +727,14 @@ The default colors are:
 	Example: *border_line top gaussian 0.1 0 0.4 1 0.6 1 0.9 0* is opaque in
 	the middle and fades to nothing toward the sides.
 
+*border_line_hover* none|<top|bottom|left|right> <linear|smooth|gaussian> <position> <opacity> [<position> <opacity>]...
+	With _border_inset_, draws a line of its own, described as for
+	_border_line_, on the window under the pointer when that window does not
+	have the focus: the one a click would focus. The default is none.
+
+	Example: *border_line_hover top gaussian 0.3 0 0.45 0.6 0.55 0.6 0.7 0*
+	is shorter than the line above, and at most 60% opaque.
+
 *corner_radius* <radius>
 	Set corner radius in pixels. Without criteria this applies to every
 	window, open or opened later. With criteria, or from _for_window_, it

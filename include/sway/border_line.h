@@ -1,6 +1,7 @@
 #ifndef _SWAY_BORDER_LINE_H
 #define _SWAY_BORDER_LINE_H
 
+#include <stdbool.h>
 #include <wlr/types/wlr_buffer.h>
 
 #define BORDER_LINE_MAX_POINTS 32
@@ -38,10 +39,10 @@ struct border_line {
 float border_line_alpha(const struct border_line *line, float x);
 
 /**
- * The config's line, one pixel high, in the focused window's border colour.
- * Kept until either changes, so every container shares it. NULL if out of
- * memory.
+ * The config's line, or its line for the window under the pointer, one pixel
+ * high, in the focused window's border colour. Kept until either changes, so
+ * every container shares it. NULL if out of memory.
  */
-struct wlr_buffer *border_line_buffer(void);
+struct wlr_buffer *border_line_buffer(bool hover);
 
 #endif

@@ -75,15 +75,20 @@ static const struct wlr_buffer_impl line_buffer_impl = {
 	.end_data_ptr_access = line_buffer_end_data_ptr_access,
 };
 
-struct wlr_buffer *border_line_buffer(void) {
-	static struct line_buffer *cached;
-	static struct border_line line;
-	static float color[4];
+struct wlr_buffer *border_line_buffer(bool hover) {
+	static struct line_cache {
+		struct line_buffer *buffer;
+		struct border_line line;
+		float color[4];
+	} caches[2];
+	struct line_cache *cache = &caches[hover];
 
+	const struct border_line *line = hover ?
+		&config->border_line_hover : &config->border_line;
 	const float *now = config->border_colors.focused.child_border;
-	if (cached && memcmp(&line, &config->border_line, sizeof(line)) == 0
-			&& memcmp(color, now, sizeof(color)) == 0) {
-		return &cached->base;
+	if (cache->buffer && memcmp(&cache->line, line, sizeof(*line)) == 0
+			&& memcmp(cache->color, now, sizeof(cache->color)) == 0) {
+		return &cache->buffer->base;
 	}
 
 	struct line_buffer *buffer = calloc(1, sizeof(*buffer));
@@ -93,19 +98,19 @@ struct wlr_buffer *border_line_buffer(void) {
 	wlr_buffer_init(&buffer->base, &line_buffer_impl, TEXELS, 1);
 	for (int i = 0; i < TEXELS; i++) {
 		// Premultiplied
-		float a = now[3] * border_line_alpha(&config->border_line, (i + 0.5f) / TEXELS);
+		float a = now[3] * border_line_alpha(line, (i + 0.5f) / TEXELS);
 		buffer->data[i] = (uint32_t)lroundf(a * 255) << 24
 			| (uint32_t)lroundf(now[0] * a * 255) << 16
 			| (uint32_t)lroundf(now[1] * a * 255) << 8
 			| (uint32_t)lroundf(now[2] * a * 255);
 	}
 
-	if (cached) {
+	if (cache->buffer) {
 		// The containers that still show it hold it until they are updated
-		wlr_buffer_drop(&cached->base);
+		wlr_buffer_drop(&cache->buffer->base);
 	}
-	cached = buffer;
-	line = config->border_line;
-	memcpy(color, now, sizeof(color));
+	cache->buffer = buffer;
+	cache->line = *line;
+	memcpy(cache->color, now, sizeof(cache->color));
 	return &buffer->base;
 }

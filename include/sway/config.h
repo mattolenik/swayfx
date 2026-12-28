@@ -580,6 +580,7 @@ struct sway_config {
 	int tiling_drag_delay; // ms the pointer rests on a target before the move
 	bool border_inset; // borders are drawn over the focused view, and take no space
 	struct border_line border_line; // with border_inset: a line in place of the ring
+	struct border_line border_line_hover; // and one on the window under the pointer
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;

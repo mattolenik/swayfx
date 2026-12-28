@@ -50,7 +50,31 @@ Between two points the opacity follows
   with `border normal`. The title bar shows the focus there.
 - One line, on one edge.
 
-It is one scene buffer per window beside the ring. All of them share a 256×1 buffer that holds the
+## The window under the pointer
+
+```
+border_line_hover <top|bottom|left|right> <linear|smooth|gaussian> <position> <opacity> [<position> <opacity>]...
+border_line_hover none
+```
+
+A second line, with its own edge, curve and points, on the window the pointer is over when that
+window does not have the focus: the one a click would give the focus to. It has the same colour
+and thickness, so a shorter, fainter curve tells it from the focus's line:
+
+```
+border_line_hover top gaussian 0.3 0 0.45 0.6 0.55 0.6 0.7 0
+```
+
+It needs `border_inset enable` but not `border_line`: with the ring on the focused window it
+still shows. With `focus_follows_mouse yes` the window under the pointer has the focus, so it
+never shows. The default is `none`.
+
+It follows the pointer while nothing is being dragged, and one window has it at a time, whatever
+the number of seats.
+
+## How it is drawn
+
+It is one scene buffer per window for each of the two lines, beside the ring. Those of one command share a 256×1 buffer that holds the
 curve in the border's colour (`sway/border_line.c`), made again when the curve or the colour
 changes, and stretched to the edge's length with a linear filter, whatever the output's
 `scale_filter` is. So nothing is drawn again on a resize, and another curve is a matter of
@@ -61,5 +85,5 @@ changes, and stretched to the edge's length with a linear filter, whatever the o
 `test/border-line.sh` runs the built sway headless with black terminals and reads how green the
 pixels along the focused window's edges are: each curve at several positions, no ring and no line
 on the other window, the thickness, every edge and its direction, the colour's alpha, rounded
-corners, a click through the line, `hide_edge_borders`, fullscreen, commands that must be refused,
-and the way back to the ring.
+corners, a click through the line, `hide_edge_borders`, fullscreen, the line under the pointer and how it
+gives way to the focus's, commands that must be refused, and the way back to the ring.

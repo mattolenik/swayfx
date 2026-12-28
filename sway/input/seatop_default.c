@@ -544,6 +544,12 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
  * Functions used by handle_pointer_motion  /
  *----------------------------------------*/
 
+// The window under the pointer, for border_line_hover
+static void mark_hovered(struct sway_node *node) {
+	container_set_hovered(node && node->type == N_CONTAINER ?
+		node->sway_container : NULL);
+}
+
 static void check_focus_follows_mouse(struct sway_seat *seat,
 		struct seatop_default_event *e, struct sway_node *hovered_node) {
 	struct sway_node *focus = seat_get_focus(seat);
@@ -634,6 +640,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 
 	drag_icons_update_position(seat);
 
+	mark_hovered(node);
 	e->previous_node = node;
 }
 
@@ -665,6 +672,7 @@ static void handle_tablet_tool_motion(struct sway_seat *seat,
 
 	drag_icons_update_position(seat);
 
+	mark_hovered(node);
 	e->previous_node = node;
 }
 
@@ -1120,6 +1128,7 @@ static void handle_rebase(struct sway_seat *seat, uint32_t time_msec) {
 	double sx = 0.0, sy = 0.0;
 	e->previous_node = node_at_coords(seat,
 			cursor->cursor->x, cursor->cursor->y, &surface, &sx, &sy);
+	mark_hovered(e->previous_node);
 
 	if (surface) {
 		seat_divider_hover(seat, false);

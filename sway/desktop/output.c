@@ -301,7 +301,8 @@ void output_configure_scene(struct sway_output *output, struct wlr_scene_node *n
 		if (output) {
 			// The line of border_line is a curve stretched along the edge:
 			// smooth, whatever the output's scale_filter
-			buffer->filter_mode = closest_con && buffer == closest_con->border.line ?
+			buffer->filter_mode = closest_con && (buffer == closest_con->border.line
+					|| buffer == closest_con->border.hover_line) ?
 				WLR_SCALE_FILTER_BILINEAR : get_scale_filter(output, buffer);
 		}
 

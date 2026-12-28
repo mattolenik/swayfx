@@ -410,6 +410,35 @@ static void disable_container(struct sway_container *con) {
 	}
 }
 
+// Puts a line of border_line along the straight part of one edge of the
+// contents, whatever hide_edge_borders says, but not where a title bar is.
+// Returns its length, 0 if there is none.
+static int place_line(struct wlr_scene_buffer *line, int edge,
+		const struct wlr_box *contents, int corner_radius, int thickness,
+		bool has_title) {
+	bool across = edge == BORDER_LINE_TOP || edge == BORDER_LINE_BOTTOM;
+	int length = (across ? contents->width : contents->height) - 2 * corner_radius;
+	if (edge == BORDER_LINE_NONE || length <= 0 || thickness <= 0
+			|| (edge == BORDER_LINE_TOP && has_title)) {
+		return 0;
+	}
+	int far = (across ? contents->height : contents->width) - thickness;
+	if (across) {
+		wlr_scene_node_set_position(&line->node, contents->x + corner_radius,
+			contents->y + (edge == BORDER_LINE_BOTTOM ? far : 0));
+		wlr_scene_buffer_set_transform(line, WL_OUTPUT_TRANSFORM_NORMAL);
+		wlr_scene_buffer_set_dest_size(line, length, thickness);
+	} else {
+		wlr_scene_node_set_position(&line->node,
+			contents->x + (edge == BORDER_LINE_RIGHT ? far : 0),
+			contents->y + corner_radius);
+		// The buffer's left end at the top
+		wlr_scene_buffer_set_transform(line, WL_OUTPUT_TRANSFORM_90);
+		wlr_scene_buffer_set_dest_size(line, thickness, length);
+	}
+	return length;
+}
+
 static void arrange_container(struct sway_container *con,
 		int width, int height, int x, int y, bool title_bar, int gaps);
 
@@ -734,32 +763,12 @@ static void _arrange_container(struct sway_container *con,
 			}
 		});
 
-		// Or a line: along the straight part of one edge, whatever
-		// hide_edge_borders says, but not where a title bar is
-		int edge = config->border_line.edge;
-		bool across = edge == BORDER_LINE_TOP || edge == BORDER_LINE_BOTTOM;
-		int length = (across ? content_width : content_height) - 2 * corner_radius;
-		if (edge == BORDER_LINE_NONE || length <= 0 || inset <= 0
-				|| (edge == BORDER_LINE_TOP && has_title)) {
-			con->border.line_length = 0;
-		} else {
-			con->border.line_length = length;
-			int far = (across ? content_height : content_width) - inset;
-			if (across) {
-				wlr_scene_node_set_position(&con->border.line->node,
-					border_left + corner_radius,
-					border_top + (edge == BORDER_LINE_BOTTOM ? far : 0));
-				wlr_scene_buffer_set_transform(con->border.line, WL_OUTPUT_TRANSFORM_NORMAL);
-				wlr_scene_buffer_set_dest_size(con->border.line, length, inset);
-			} else {
-				wlr_scene_node_set_position(&con->border.line->node,
-					border_left + (edge == BORDER_LINE_RIGHT ? far : 0),
-					border_top + corner_radius);
-				// The buffer's left end at the top
-				wlr_scene_buffer_set_transform(con->border.line, WL_OUTPUT_TRANSFORM_90);
-				wlr_scene_buffer_set_dest_size(con->border.line, inset, length);
-			}
-		}
+		// Or a line, and the one for the window under the pointer
+		struct wlr_box contents = { border_left, border_top, content_width, content_height };
+		con->border.line_length = place_line(con->border.line,
+			config->border_line.edge, &contents, corner_radius, inset, has_title);
+		con->border.hover_length = place_line(con->border.hover_line,
+			config->border_line_hover.edge, &contents, corner_radius, inset, has_title);
 		container_update_inset_border(con);
 
 		// make sure to reparent, it's possible that the client just came out of
