@@ -12,6 +12,7 @@
 #include <xf86drmMode.h>
 #include "../include/config.h"
 #include "gesture.h"
+#include "sway/border_line.h"
 #include "list.h"
 #include "stringop.h"
 #include "swaynag.h"
@@ -578,6 +579,7 @@ struct sway_config {
 	int tiling_drag_threshold;
 	int tiling_drag_delay; // ms the pointer rests on a target before the move
 	bool border_inset; // borders are drawn over the focused view, and take no space
+	struct border_line border_line; // with border_inset: a line in place of the ring
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;

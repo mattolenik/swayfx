@@ -714,6 +714,19 @@ The default colors are:
 	when the focus moves. The border lets clicks through to the window, so it
 	cannot be dragged to resize. The default is disable.
 
+*border_line* none|<top|bottom|left|right> <linear|smooth|gaussian> <position> <opacity> [<position> <opacity>]...
+	With _border_inset_, draws a line along one edge of the focused window in
+	place of the ring. Each pair is a control point: a position along the
+	edge, from the left or the top, and the line's opacity there, both from 0
+	to 1; positions must not descend. Between two points the opacity is
+	_linear_, _smooth_ (3t² − 2t³) or _gaussian_ (half a normal curve with its
+	peak at the more opaque point). With rounded corners the line runs between
+	the corners. _hide_edge_borders_ does not hide it, and a line at the top
+	is not drawn where a title bar is. The default is none.
+
+	Example: *border_line top gaussian 0.1 0 0.4 1 0.6 1 0.9 0* is opaque in
+	the middle and fades to nothing toward the sides.
+
 *corner_radius* <radius>
 	Set corner radius in pixels. Without criteria this applies to every
 	window, open or opened later. With criteria, or from _for_window_, it
