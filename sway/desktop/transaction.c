@@ -439,6 +439,31 @@ static int place_line(struct wlr_scene_buffer *line, int edge,
 	return length;
 }
 
+// Makes a rect the part of a view's border that is in `part`: that of the
+// window's box, with the corners given, less the contents.
+static void place_border(struct wlr_scene_rect *rect, struct wlr_box part,
+		struct fx_corner_radii corners, const struct wlr_box *contents,
+		struct fx_corner_radii contents_corners) {
+	wlr_scene_node_set_position(&rect->node, part.x, part.y);
+	wlr_scene_rect_set_size(rect, part.width, part.height);
+	wlr_scene_rect_set_corner_radii(rect, corners);
+
+	// A window smaller than its border is all border
+	struct clipped_region hole = clipped_region_get_default();
+	if (!wlr_box_empty(contents)) {
+		hole = (struct clipped_region) {
+			.corners = contents_corners,
+			.area = {
+				.x = contents->x - part.x,
+				.y = contents->y - part.y,
+				.width = contents->width,
+				.height = contents->height,
+			}
+		};
+	}
+	wlr_scene_rect_set_clipped_region(rect, hole);
+}
+
 static void arrange_container(struct sway_container *con,
 		int width, int height, int x, int y, bool title_bar, int gaps);
 
@@ -577,36 +602,15 @@ static void _arrange_container(struct sway_container *con,
 
 	bool has_corner_radius = container_has_corner_radius(con);
 
-	if (container_has_shadow(con)) {
-		int corner_radius = has_corner_radius ? con->corner_radius + container_get_border_space(&con->current) : 0;
-		if (!con->view && title_bar) {
-			// Stacking/Tabbed containers don't have a border_thickness, so we
-			// use the config default
-			corner_radius = con->corner_radius +
-				(config->border_inset ? 0 : config->border_thickness);
-		}
-
-		wlr_scene_shadow_set_size(con->shadow,
-				width + config->shadow_blur_sigma * 2,
-				height + config->shadow_blur_sigma * 2);
-
-		int shadow_x = config->shadow_offset_x - config->shadow_blur_sigma;
-		int shadow_y = config->shadow_offset_y - config->shadow_blur_sigma;
-		wlr_scene_node_set_position(&con->shadow->node, shadow_x, shadow_y);
-
-		wlr_scene_shadow_set_clipped_region(con->shadow, (struct clipped_region) {
-			.corners = corner_radii_all(corner_radius),
-			.area = {
-				.x = config->shadow_blur_sigma - config->shadow_offset_x,
-				.y = config->shadow_blur_sigma - config->shadow_offset_y,
-				.width = width,
-				.height = height,
-			}
-		});
-
-		wlr_scene_shadow_set_blur_sigma(con->shadow, config->shadow_blur_sigma);
-		wlr_scene_shadow_set_corner_radius(con->shadow,
-				!has_corner_radius ? 0 : corner_radius);
+	if (!con->view && container_has_shadow(con)) {
+		// Stacking/Tabbed containers don't have a border_thickness, so we
+		// use the config default
+		// shortcut: a see-through border inside one leaves a band without shadow,
+		// look at the active child's colours when that is used
+		int thickness = title_bar && !config->border_inset ? config->border_thickness : 0;
+		container_place_shadow(con, &(struct wlr_box){ .width = width, .height = height },
+			container_get_border_corners(has_corner_radius ? con->corner_radius : 0,
+				thickness, config->border_sides | WLR_EDGE_TOP));
 	}
 
 	if (con->view) {
@@ -617,7 +621,9 @@ static void _arrange_container(struct sway_container *con,
 		con->animation_state.current_height = height;
 
 		int corner_radius = has_corner_radius ? con->corner_radius : 0;
-		int vert_border_offset = corner_radius;
+		// Above the view, its own or its parent's
+		bool has_title = !title_bar || con->current.border == B_NORMAL;
+		con->border.has_title = has_title;
 		int border_top = container_titlebar_height();
 		int border_width = container_get_border_space(&con->current);
 
@@ -630,7 +636,6 @@ static void _arrange_container(struct sway_container *con,
 
 		if (con->current.border == B_NORMAL) {
 			container_update(con);
-			vert_border_offset = 0;
 			if (title_bar) {
 				arrange_title_bar(con, 0, 0, width, border_top);
 			} else {
@@ -640,9 +645,6 @@ static void _arrange_container(struct sway_container *con,
 		} else if (con->current.border == B_PIXEL) {
 			container_update(con);
 			border_top = title_bar && con->current.border_top ? border_width : 0;
-			if (!title_bar && !con->current.border_top) {
-				vert_border_offset = 0;
-			}
 		} else if (con->current.border == B_NONE) {
 			container_update(con);
 			border_top = 0;
@@ -661,57 +663,37 @@ static void _arrange_container(struct sway_container *con,
 		int border_left = con->current.border_left ? border_width : 0;
 		int border_right = con->current.border_right ? border_width : 0;
 
-		int vert_border_height = MAX(0, height - border_top - border_bottom - vert_border_offset - corner_radius);
-		wlr_scene_rect_set_size(con->border.left, border_left, vert_border_height);
-		wlr_scene_rect_set_size(con->border.right, border_right, vert_border_height);
-
-		if (border_top) {
-			wlr_scene_rect_set_size(con->border.top, width, border_top + corner_radius);
-			wlr_scene_rect_set_corner_radii(con->border.top, corner_radii_top(!has_corner_radius ? 0 :
-					corner_radius + border_width));
-			wlr_scene_rect_set_clipped_region(con->border.top, (struct clipped_region) {
-				.corners = corner_radii_top(corner_radius),
-				.area = {
-					.x = border_width,
-					.y = border_width,
-					.width = width - 2 * border_width,
-					.height = border_top + corner_radius
-				}
-			});
-		} else {
-			wlr_scene_rect_set_size(con->border.top, 0, 0);
-		}
-
-		if (border_bottom) {
-			wlr_scene_rect_set_size(con->border.bottom, width, border_bottom + corner_radius);
-			wlr_scene_rect_set_corner_radii(con->border.bottom, corner_radii_bottom(!has_corner_radius ? 0 :
-					corner_radius + border_width));
-
-			wlr_scene_rect_set_clipped_region(con->border.bottom, (struct clipped_region) {
-				.corners = corner_radii_bottom(corner_radius),
-				// shift up one px to fix https://github.com/WillPower3309/swayfx/issues/386
-				// TODO: proper fix
-				.area = {
-					.x = border_width,
-					.y = -1,
-					.width = width - 2 * border_width,
-					.height = border_bottom - border_width + corner_radius + 1,
-				}
-			});
-		} else {
-			wlr_scene_rect_set_size(con->border.bottom, 0, 0);
-		}
-
-		wlr_scene_node_set_position(&con->border.top->node, 0, 0);
-		wlr_scene_node_set_position(&con->border.bottom->node,
-			0, height - border_bottom - corner_radius);
-		wlr_scene_node_set_position(&con->border.left->node,
-			0, border_top + vert_border_offset);
-		wlr_scene_node_set_position(&con->border.right->node,
-			width - border_right, border_top + vert_border_offset);
-
 		int content_width = width - border_left - border_right;
 		int content_height = height - border_top - border_bottom;
+		struct wlr_box contents = { border_left, border_top, content_width, content_height };
+
+		// The border is what lies between two rounded boxes, the window's and its
+		// contents'. The top and the bottom rects have the corners at their ends,
+		// the left and the right ones those that are left.
+		uint32_t sides = container_get_border_sides(con);
+		struct fx_corner_radii view_corners = has_title ?
+			corner_radii_bottom(corner_radius) : corner_radii_all(corner_radius);
+		struct fx_corner_radii corners = fx_corner_radii_filter(
+			container_get_border_corners(corner_radius, border_width, sides), view_corners);
+		int upper = MIN(height, border_top + (border_top && !has_title ? corner_radius : 0));
+		int lower = MAX(upper, height - border_bottom - (border_bottom ? corner_radius : 0));
+		int left = MIN(width, border_left + corner_radius);
+		int right = MAX(left, width - border_right - corner_radius);
+		place_border(con->border.top,
+			(struct wlr_box){ 0, 0, width, border_top ? upper : 0 },
+			fx_corner_radii_filter(corners, corner_radii_top(1)), &contents, view_corners);
+		place_border(con->border.bottom,
+			(struct wlr_box){ 0, lower, width, border_bottom ? height - lower : 0 },
+			fx_corner_radii_filter(corners, corner_radii_bottom(1)), &contents, view_corners);
+		struct fx_corner_radii rest =
+			corner_radii_new(!border_top, !border_top, !border_bottom, !border_bottom);
+		corners = fx_corner_radii_filter(corners, rest);
+		place_border(con->border.left,
+			(struct wlr_box){ 0, upper, border_left ? left : 0, lower - upper },
+			fx_corner_radii_filter(corners, corner_radii_left(1)), &contents, view_corners);
+		place_border(con->border.right,
+			(struct wlr_box){ right, upper, border_right ? width - right : 0, lower - upper },
+			fx_corner_radii_filter(corners, corner_radii_right(1)), &contents, view_corners);
 
 		// only make sure to clip the content if there is content to clip
 		if (!wl_list_empty(&con->view->content_tree->children)) {
@@ -733,28 +715,25 @@ static void _arrange_container(struct sway_container *con,
 		if (con->dim_rect) {
 			wlr_scene_node_set_position(&con->dim_rect->node, border_left, border_top);
 			wlr_scene_rect_set_size(con->dim_rect, content_width, content_height);
-			bool has_titlebar = !title_bar || con->current.border == B_NORMAL;
 			wlr_scene_rect_set_corner_radii(
 				con->dim_rect,
-				has_titlebar ? corner_radii_bottom(con->corner_radius) : corner_radii_all(con->corner_radius)
+				has_title ? corner_radii_bottom(con->corner_radius) : corner_radii_all(con->corner_radius)
 			);
 		}
 
-		// Inset border: a ring over the content, open at the sides without a border
-		bool has_title = !title_bar || con->current.border == B_NORMAL;
+		// Inset border: the same between the contents and a box inside them, over
+		// the content, open at the sides without a border
 		int inset = MIN(con->current.border_thickness, MIN(content_width, content_height) / 2);
 		int inset_left = con->current.border_left ? inset : 0;
 		int inset_right = con->current.border_right ? inset : 0;
 		int inset_top = con->current.border_top && !has_title ? inset : 0;
 		int inset_bottom = con->current.border_bottom ? inset : 0;
-		int inner_radius = MAX(0, corner_radius - inset);
 		wlr_scene_node_set_position(&con->border.inset->node, border_left, border_top);
 		wlr_scene_rect_set_size(con->border.inset, content_width, content_height);
-		wlr_scene_rect_set_corner_radii(con->border.inset, has_title ?
-			corner_radii_bottom(corner_radius) : corner_radii_all(corner_radius));
+		wlr_scene_rect_set_corner_radii(con->border.inset, view_corners);
 		wlr_scene_rect_set_clipped_region(con->border.inset, (struct clipped_region) {
-			.corners = has_title ?
-				corner_radii_bottom(inner_radius) : corner_radii_all(inner_radius),
+			.corners = fx_corner_radii_filter(
+				container_get_border_corners(corner_radius, -inset, sides), view_corners),
 			.area = {
 				.x = inset_left,
 				.y = inset_top,
@@ -763,29 +742,7 @@ static void _arrange_container(struct sway_container *con,
 			}
 		});
 
-		// Or the contents' shape, moved: behind them, or over their edge where
-		// the shape moved the other way leaves it bare. The hole is the contents
-		// exactly: smaller, the colour would show through a see-through window,
-		// and the two smoothed edges leave next to no background between them.
-		con->border.has_title = has_title;
-		int offset_x = config->border_offset.x, offset_y = config->border_offset.y;
-		if (config->border_offset.set && config->border_offset.inset) {
-			wlr_scene_rect_set_clipped_region(con->border.inset, (struct clipped_region) {
-				.corners = corner_radii_all(corner_radius),
-				.area = { -offset_x, -offset_y, content_width, content_height },
-			});
-		}
-		wlr_scene_node_set_position(&con->border.offset->node,
-			border_left + offset_x, border_top + offset_y);
-		wlr_scene_rect_set_size(con->border.offset, content_width, content_height);
-		wlr_scene_rect_set_corner_radii(con->border.offset, corner_radii_all(corner_radius));
-		wlr_scene_rect_set_clipped_region(con->border.offset, (struct clipped_region) {
-			.corners = corner_radii_all(corner_radius),
-			.area = { -offset_x, -offset_y, content_width, content_height },
-		});
-
 		// Or a line, and the one for the window under the pointer
-		struct wlr_box contents = { border_left, border_top, content_width, content_height };
 		con->border.line_length = place_line(con->border.line,
 			config->border_line.edge, &contents, corner_radius, inset, has_title);
 		con->border.hover_length = place_line(con->border.hover_line,

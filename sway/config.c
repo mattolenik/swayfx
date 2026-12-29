@@ -293,7 +293,7 @@ static void config_defaults(struct sway_config *config) {
 	config->border_inset = false;
 	config->border_line = (struct border_line){0};
 	config->border_line_hover = (struct border_line){0};
-	config->border_offset.set = false;
+	config->border_sides = BORDER_SIDES_ALL;
 	config->divider_hint = true;
 	config->primary_selection = true;
 
@@ -322,6 +322,7 @@ static void config_defaults(struct sway_config *config) {
 	config->hide_lone_tab = false;
 
 	config->has_focused_tab_title = false;
+	config->has_hovered = false;
 
 	// border colors
 	color_to_rgba(config->border_colors.focused.border, 0x4C7899FF);

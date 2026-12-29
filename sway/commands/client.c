@@ -90,3 +90,15 @@ struct cmd_results *cmd_client_focused_tab_title(int argc, char **argv) {
 	}
 	return result;
 }
+
+struct cmd_results *cmd_client_hovered(int argc, char **argv) {
+	bool before = config->has_hovered;
+	// Before the colours of the open windows are looked up again
+	config->has_hovered = true;
+	struct cmd_results *result = handle_command(argc, argv, "client.hovered",
+			&config->border_colors.hovered, "#292d2eff");
+	if (result && result->status != CMD_SUCCESS) {
+		config->has_hovered = before;
+	}
+	return result;
+}

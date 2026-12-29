@@ -92,7 +92,6 @@ struct sway_container {
 		struct wlr_scene_rect *left;
 		struct wlr_scene_rect *right;
 		struct wlr_scene_rect *inset; // the one drawn with border_inset
-		struct wlr_scene_rect *offset; // border_offset's, behind the view
 		bool has_title; // a title bar is above the view, its own or its parent's
 		struct wlr_scene_buffer *line; // in its place with border_line
 		int line_length; // 0 if this container has no room for one
@@ -414,13 +413,35 @@ bool container_has_corner_radius(struct sway_container *con);
 int container_get_border_space(const struct sway_container_state *state);
 
 /**
- * Shows the inset border the container is to have, if any: the ring, the
- * line of border_line or the shape of border_offset.
+ * The sides the container's border is on, as enum wlr_edges. A title bar
+ * counts as the top.
+ */
+uint32_t container_get_border_sides(struct sway_container *con);
+
+/**
+ * The corners of a box that is `thickness` outside another one, whose corner
+ * radius is `radius`, on the given sides (inside, if negative). Where two of
+ * them meet the radius changes with the box; where one or neither is, it stays,
+ * so what is between the two boxes thins to nothing round that corner.
+ */
+struct fx_corner_radii container_get_border_corners(int radius, int thickness,
+	uint32_t sides);
+
+/**
+ * Lays the shadow against a box of the container, given in its coordinates.
+ */
+void container_place_shadow(struct sway_container *con,
+	const struct wlr_box *box, struct fx_corner_radii corners);
+
+/**
+ * Shows the inset border the container is to have, if any: the ring or the
+ * line of border_line.
  */
 void container_update_inset_border(struct sway_container *con);
 
 /**
- * The container the pointer is over, or NULL: the one border_line_hover marks.
+ * The container the pointer is over, or NULL: the one border_line_hover and
+ * client.hovered mark.
  */
 void container_set_hovered(struct sway_container *con);
 

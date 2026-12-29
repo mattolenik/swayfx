@@ -370,23 +370,25 @@ void view_autoconfigure(struct sway_view *view) {
 		return;
 	}
 
-	con->pending.border_top = con->pending.border_bottom = true;
-	con->pending.border_left = con->pending.border_right = true;
+	con->pending.border_top = config->border_sides & WLR_EDGE_TOP;
+	con->pending.border_bottom = config->border_sides & WLR_EDGE_BOTTOM;
+	con->pending.border_left = config->border_sides & WLR_EDGE_LEFT;
+	con->pending.border_right = config->border_sides & WLR_EDGE_RIGHT;
 	double y_offset = 0;
 
 	if (!container_is_floating_or_child(con) && ws) {
 		if (config->hide_edge_borders == E_BOTH
 				|| config->hide_edge_borders == E_VERTICAL) {
-			con->pending.border_left = con->pending.x != ws->x;
+			con->pending.border_left &= con->pending.x != ws->x;
 			int right_x = con->pending.x + con->pending.width;
-			con->pending.border_right = right_x != ws->x + ws->width;
+			con->pending.border_right &= right_x != ws->x + ws->width;
 		}
 
 		if (config->hide_edge_borders == E_BOTH
 				|| config->hide_edge_borders == E_HORIZONTAL) {
-			con->pending.border_top = con->pending.y != ws->y;
+			con->pending.border_top &= con->pending.y != ws->y;
 			int bottom_y = con->pending.y + con->pending.height;
-			con->pending.border_bottom = bottom_y != ws->y + ws->height;
+			con->pending.border_bottom &= bottom_y != ws->y + ws->height;
 		}
 
 		bool smart = config->hide_edge_borders_smart == ESMART_ON ||
