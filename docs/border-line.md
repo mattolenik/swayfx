@@ -11,7 +11,6 @@ With [`border_inset enable`](border-inset.md), the focused window has a line alo
 place of the ring, and how opaque the line is changes along its length. Like the ring it takes no
 space, lets clicks through, is as thick as `border pixel N` says, and has the `child_border` colour
 of `client.focused`, whose alpha multiplies. Without `border_inset` it does nothing.
-[`border_offset`](border-offset.md), the third shape, replaces the line while it is set.
 
 ```
 border_line top gaussian 0.1 0 0.4 1 0.6 1 0.9 0
@@ -45,7 +44,7 @@ Between two points the opacity follows
 
 - **Rounded corners.** The line runs along the straight part of the edge, between the corners, and
   the positions are fractions of that part.
-- **`hide_edge_borders` and `smart_borders` do not take it away**: it is the only mark of the
+- **`border_sides`, `hide_edge_borders` and `smart_borders` do not take it away**: it is the only mark of the
   focus.
 - **A line at the top is not drawn where a title bar is**: in a tabbed or stacked container, and
   with `border normal`. The title bar shows the focus there.

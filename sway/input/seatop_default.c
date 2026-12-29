@@ -88,6 +88,9 @@ static enum wlr_edges find_edge(struct sway_container *cont,
 		return WLR_EDGE_NONE;
 	}
 
+	// The title bar has its top edge whatever the border's sides are
+	uint32_t sides = config->border_sides |
+		(cont->pending.border == B_NORMAL ? WLR_EDGE_TOP : 0);
 	enum wlr_edges edge = 0;
 	if (cursor->cursor->x < cont->pending.x + border_space) {
 		edge |= WLR_EDGE_LEFT;
@@ -102,7 +105,7 @@ static enum wlr_edges find_edge(struct sway_container *cont,
 		edge |= WLR_EDGE_BOTTOM;
 	}
 
-	return edge;
+	return edge & sides;
 }
 
 /**
@@ -544,7 +547,7 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
  * Functions used by handle_pointer_motion  /
  *----------------------------------------*/
 
-// The window under the pointer, for border_line_hover and border_offset_hover
+// The window under the pointer, for border_line_hover and client.hovered
 static void mark_hovered(struct sway_node *node) {
 	container_set_hovered(node && node->type == N_CONTAINER ?
 		node->sway_container : NULL);

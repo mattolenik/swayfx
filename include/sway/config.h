@@ -7,6 +7,7 @@
 #include <wlr/interfaces/wlr_switch.h>
 #include <wlr/types/wlr_tablet_tool.h>
 #include <wlr/util/box.h>
+#include <wlr/util/edges.h>
 #include <wlr/render/color.h>
 #include <xkbcommon/xkbcommon.h>
 #include <xf86drmMode.h>
@@ -429,6 +430,9 @@ struct tray_binding {
 };
 #endif
 
+#define BORDER_SIDES_ALL \
+	(WLR_EDGE_TOP | WLR_EDGE_BOTTOM | WLR_EDGE_LEFT | WLR_EDGE_RIGHT)
+
 struct border_colors {
 	float border[4];
 	float background[4];
@@ -581,11 +585,7 @@ struct sway_config {
 	bool border_inset; // borders are drawn over the focused view, and take no space
 	struct border_line border_line; // with border_inset: a line in place of the ring
 	struct border_line border_line_hover; // and one on the window under the pointer
-	struct {
-		bool set, inset; // inset: over the view's edge, not behind it
-		int x, y;
-	} border_offset; // the view's shape, moved, in place of either; needs no border
-	float border_offset_hover; // how opaque it is on the window under the pointer; 0: none
+	uint32_t border_sides; // enum wlr_edges: the sides a view's border is on
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;
@@ -614,11 +614,13 @@ struct sway_config {
 		struct border_colors focused_tab_title;
 		struct border_colors unfocused;
 		struct border_colors urgent;
+		struct border_colors hovered; // with has_hovered
 		struct border_colors placeholder;
 		float background[4];
 	} border_colors;
 
 	bool has_focused_tab_title;
+	bool has_hovered;
 
 	// floating view
 	int32_t floating_maximum_width;

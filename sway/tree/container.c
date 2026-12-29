@@ -85,7 +85,6 @@ struct sway_container *container_create(struct sway_view *view) {
 	//     - title text
 	//     - marks text
 	//   - border
-	//     - offset border (behind the content)
 	//     - border top/bottom/left/right
 	//     - content_tree (we put the content node here so when we disable the
 	//       border everything gets disabled. We only render the content iff there
@@ -104,13 +103,6 @@ struct sway_container *container_create(struct sway_view *view) {
 	c->title_bar.tree = alloc_scene_tree(c->scene_tree, &failed);
 
 	c->border.tree = alloc_scene_tree(c->scene_tree, &failed);
-	if (view) {
-		// First, so that it is behind the view
-		c->border.offset = alloc_rect_node(c->border.tree, &failed);
-		if (c->border.offset) {
-			c->border.offset->accepts_input = false;
-		}
-	}
 	c->content_tree = alloc_scene_tree(c->border.tree, &failed);
 
 	c->title_bar.border = alloc_rect_node(c->title_bar.tree, &failed);
@@ -233,6 +225,8 @@ static struct border_colors *container_get_current_colors(
 		colors = &config->border_colors.focused;
 	} else if (config->has_focused_tab_title && container_has_focused_child(con)) {
 		colors = &config->border_colors.focused_tab_title;
+	} else if (con == hovered && config->has_hovered) {
+		colors = &config->border_colors.hovered;
 	} else if (con == active_child) {
 		colors = &config->border_colors.focused_inactive;
 	} else {
@@ -291,17 +285,8 @@ void container_update_inset_border(struct sway_container *con) {
 		&& (border == B_PIXEL || border == B_NORMAL);
 	bool focused = con->current.focused || container_is_current_parent_focused(con);
 	bool inset = drawn && focused;
-	bool shape = config->border_offset.set;
-	bool line = !shape && config->border_line.edge != BORDER_LINE_NONE;
-	// The shape is the window's own, so it needs no border. Not moved, there is
-	// nothing of it to see but the edges of its corners.
-	bool moved = shape && !con->border.has_title
-		&& (focused || (con == hovered && config->border_offset_hover > 0))
-		&& (config->border_offset.x || config->border_offset.y);
-	wlr_scene_node_set_enabled(&con->border.offset->node,
-		moved && !config->border_offset.inset);
-	wlr_scene_node_set_enabled(&con->border.inset->node,
-		shape ? moved && config->border_offset.inset : inset && !line);
+	bool line = config->border_line.edge != BORDER_LINE_NONE;
+	wlr_scene_node_set_enabled(&con->border.inset->node, inset && !line);
 
 	// The buffer changes with the line and the colour, so set it each time
 	struct wlr_buffer *buffer = inset && line && con->border.line_length > 0 ?
@@ -323,11 +308,96 @@ void container_set_hovered(struct sway_container *con) {
 	}
 	hovered = con;
 	if (before) {
-		container_update_inset_border(before);
+		container_update(before);
 	}
 	if (con) {
-		container_update_inset_border(con);
+		container_update(con);
 	}
+}
+
+uint32_t container_get_border_sides(struct sway_container *con) {
+	const struct sway_container_state *state = &con->current;
+	uint32_t sides = con->border.has_title ? WLR_EDGE_TOP : 0;
+	if (state->border == B_PIXEL || state->border == B_NORMAL) {
+		sides |= (state->border_top ? WLR_EDGE_TOP : 0) |
+			(state->border_bottom ? WLR_EDGE_BOTTOM : 0) |
+			(state->border_left ? WLR_EDGE_LEFT : 0) |
+			(state->border_right ? WLR_EDGE_RIGHT : 0);
+	}
+	return sides;
+}
+
+struct fx_corner_radii container_get_border_corners(int radius, int thickness,
+		uint32_t sides) {
+	int both = radius > 0 ? radius + thickness : 0;
+	bool top = sides & WLR_EDGE_TOP, bottom = sides & WLR_EDGE_BOTTOM;
+	bool left = sides & WLR_EDGE_LEFT, right = sides & WLR_EDGE_RIGHT;
+	return corner_radii_new(
+		top && left ? both : radius,
+		top && right ? both : radius,
+		bottom && right ? both : radius,
+		bottom && left ? both : radius);
+}
+
+void container_place_shadow(struct sway_container *con,
+		const struct wlr_box *box, struct fx_corner_radii corners) {
+	wlr_scene_shadow_set_size(con->shadow,
+			box->width + config->shadow_blur_sigma * 2,
+			box->height + config->shadow_blur_sigma * 2);
+
+	int shadow_x = config->shadow_offset_x - config->shadow_blur_sigma;
+	int shadow_y = config->shadow_offset_y - config->shadow_blur_sigma;
+	wlr_scene_node_set_position(&con->shadow->node,
+			box->x + shadow_x, box->y + shadow_y);
+
+	wlr_scene_shadow_set_clipped_region(con->shadow, (struct clipped_region) {
+		.corners = corners,
+		.area = {
+			.x = config->shadow_blur_sigma - config->shadow_offset_x,
+			.y = config->shadow_blur_sigma - config->shadow_offset_y,
+			.width = box->width,
+			.height = box->height,
+		}
+	});
+
+	wlr_scene_shadow_set_blur_sigma(con->shadow, config->shadow_blur_sigma);
+	// scenefx's shadow has one radius for its four corners
+	wlr_scene_shadow_set_corner_radius(con->shadow,
+			MAX(MAX(corners.top_left, corners.top_right),
+				MAX(corners.bottom_left, corners.bottom_right)));
+}
+
+// A view's shadow is cast from what is painted of it: a border that is fully
+// see-through has none, so on its side the shadow is against the contents.
+static void update_view_shadow(struct sway_container *con) {
+	struct wlr_box box = {
+		.width = con->animation_state.current_width,
+		.height = con->animation_state.current_height,
+	};
+	uint32_t sides = container_get_border_sides(con);
+	int space = container_get_border_space(&con->current);
+	if ((sides & WLR_EDGE_TOP) && !con->border.has_title && con->border.top->color[3] == 0) {
+		sides &= ~WLR_EDGE_TOP;
+		box.y += space;
+		box.height -= space;
+	}
+	if ((sides & WLR_EDGE_BOTTOM) && con->border.bottom->color[3] == 0) {
+		sides &= ~WLR_EDGE_BOTTOM;
+		box.height -= space;
+	}
+	if ((sides & WLR_EDGE_LEFT) && con->border.left->color[3] == 0) {
+		sides &= ~WLR_EDGE_LEFT;
+		box.x += space;
+		box.width -= space;
+	}
+	if ((sides & WLR_EDGE_RIGHT) && con->border.right->color[3] == 0) {
+		sides &= ~WLR_EDGE_RIGHT;
+		box.width -= space;
+	}
+	box.width = MAX(box.width, 0);
+	box.height = MAX(box.height, 0);
+	container_place_shadow(con, &box, container_get_border_corners(
+		container_has_corner_radius(con) ? con->corner_radius : 0, space, sides));
 }
 
 void container_update(struct sway_container *con) {
@@ -374,13 +444,8 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.left, colors->child_border, alpha);
 		scene_rect_set_color(con->border.right, right, alpha);
 
-		// Without the focus, only border_offset_hover shows these two
-		bool focused = con->current.focused || container_is_current_parent_focused(con);
-		float opacity = focused ? alpha : alpha * config->border_offset_hover;
 		scene_rect_set_color(con->border.inset,
-			config->border_colors.focused.child_border, opacity);
-		scene_rect_set_color(con->border.offset,
-			config->border_colors.focused.child_border, opacity);
+			config->border_colors.focused.child_border, alpha);
 		wlr_scene_buffer_set_opacity(con->border.line, alpha);
 		wlr_scene_buffer_set_opacity(con->border.hover_line, alpha);
 		container_update_inset_border(con);
@@ -388,6 +453,9 @@ void container_update(struct sway_container *con) {
 		float *shadow_color = view_is_urgent(con->view) || con->current.focused ?
 				config->shadow_color : config->shadow_inactive_color;
 		scene_shadow_set_color(con->shadow, shadow_color, alpha);
+		if (container_has_shadow(con)) {
+			update_view_shadow(con);
+		}
 	}
 
 	if (con->title_bar.title_text) {
@@ -423,9 +491,14 @@ void container_update_itself_and_parents(struct sway_container *con) {
 }
 
 static struct fx_corner_radii get_titlebar_corners(struct sway_container *con) {
-	int radius = container_has_corner_radius(con) ? con->corner_radius +
-		container_get_border_space(&con->current) - config->titlebar_border_thickness : 0;
-	struct fx_corner_radii corners = corner_radii_top(radius);
+	struct fx_corner_radii corners = corner_radii_none();
+	if (container_has_corner_radius(con)) {
+		corners = fx_corner_radii_filter(container_get_border_corners(
+				con->corner_radius - config->titlebar_border_thickness,
+				container_get_border_space(&con->current),
+				container_get_border_sides(con) | WLR_EDGE_TOP),
+			corner_radii_top(1));
+	}
 
 	enum sway_container_layout layout;
 	const list_t *siblings;
@@ -1113,10 +1186,6 @@ void container_floating_resize_and_center(struct sway_container *con) {
 			con->pending.content_y = ws->y + (ws->height - con->pending.content_height) / 2;
 		}
 
-		// If the view's border is B_NONE then these properties are ignored.
-		con->pending.border_top = con->pending.border_bottom = true;
-		con->pending.border_left = con->pending.border_right = true;
-
 		container_set_geometry_from_content(con);
 	}
 }
@@ -1255,19 +1324,23 @@ void container_set_geometry_from_content(struct sway_container *con) {
 	if (!sway_assert(container_is_floating(con), "Expected a floating view")) {
 		return;
 	}
-	size_t border_width = 0;
-	size_t top = 0;
+	int left = 0, right = 0, top = 0, bottom = 0;
 
 	if (con->pending.border != B_CSD && !con->pending.fullscreen_mode) {
-		border_width = container_get_border_space(&con->pending) * (con->pending.border != B_NONE);
-		top = con->pending.border == B_NORMAL ?
-			container_titlebar_height() : border_width;
+		int border_width = container_get_border_space(&con->pending) * (con->pending.border != B_NONE);
+		left = config->border_sides & WLR_EDGE_LEFT ? border_width : 0;
+		right = config->border_sides & WLR_EDGE_RIGHT ? border_width : 0;
+		bottom = config->border_sides & WLR_EDGE_BOTTOM ? border_width : 0;
+		top = config->border_sides & WLR_EDGE_TOP ? border_width : 0;
+		if (con->pending.border == B_NORMAL) {
+			top = container_titlebar_height();
+		}
 	}
 
-	con->pending.x = con->pending.content_x - border_width;
+	con->pending.x = con->pending.content_x - left;
 	con->pending.y = con->pending.content_y - top;
-	con->pending.width = con->pending.content_width + border_width * 2;
-	con->pending.height = top + con->pending.content_height + border_width;
+	con->pending.width = left + con->pending.content_width + right;
+	con->pending.height = top + con->pending.content_height + bottom;
 	node_set_dirty(&con->node);
 }
 

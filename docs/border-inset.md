@@ -19,11 +19,12 @@ focused window. It has the thickness that `border pixel N` or `default_border` g
 - **A launcher or a bar's menu that takes the keyboard takes the border away** until it closes.
   This goes for normal borders too, which then have the `client.focused_inactive` colours; upstream
   the window kept the focused ones.
-- `hide_edge_borders` leaves the ring open at those sides. In a tabbed or stacked container, and
+- [`border_sides`](border-sides.md) and `hide_edge_borders` leave the ring open at the sides they
+  take away, and round the corner it thins to nothing there. In a tabbed or stacked container, and
   with `border normal`, it is open at the top, where the title bar is.
 
 [`border_line`](border-line.md) draws a line along one edge in place of the ring, fading along
-its length, and [`border_offset`](border-offset.md) the window's own shape, moved a few pixels.
+its length.
 
 It is one scene rect per window with its middle clipped out, above the view and the dimming, below
 popups.
