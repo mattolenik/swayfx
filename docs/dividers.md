@@ -24,7 +24,7 @@ layout changing.
 One thing is lost: a click in an inner gap used to focus the workspace, and now starts a drag.
 
 The press must land in a gap. A gap of the other direction joins the drag when it comes within
-one gap's width of the pointer, so a vertex is easier to hit than the crossing itself. The
+its own gap's width of the pointer, so a vertex is easier to hit than the crossing itself. The
 pointer shows `col-resize`, `row-resize`, or the four-headed `all-scroll` on a vertex.
 
 While the pointer is on a divider, a faint white line fades in down the middle of the gap: 20%
@@ -37,7 +37,8 @@ either way. It is on by default.
 
 There are no other commands or settings. The dividers are the inner gaps:
 `swaymsg gaps inner all set 16` turns them on for every open workspace, `gaps inner all set 0`
-turns them off. A workspace without inner gaps, or one showing a fullscreen window, has none.
+turns them off. `gaps inner_horizontal` is the gap between columns alone, and `gaps inner_vertical`
+the one between rows. A workspace without inner gaps, or one showing a fullscreen window, has none.
 
 ## Source
 
