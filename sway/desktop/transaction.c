@@ -763,6 +763,27 @@ static void _arrange_container(struct sway_container *con,
 			}
 		});
 
+		// Or the contents' shape, moved: behind them, or over their edge where
+		// the shape moved the other way leaves it bare. The hole is the contents
+		// exactly: smaller, the colour would show through a see-through window,
+		// and the two smoothed edges leave next to no background between them.
+		con->border.has_title = has_title;
+		int offset_x = config->border_offset.x, offset_y = config->border_offset.y;
+		if (config->border_offset.set && config->border_offset.inset) {
+			wlr_scene_rect_set_clipped_region(con->border.inset, (struct clipped_region) {
+				.corners = corner_radii_all(corner_radius),
+				.area = { -offset_x, -offset_y, content_width, content_height },
+			});
+		}
+		wlr_scene_node_set_position(&con->border.offset->node,
+			border_left + offset_x, border_top + offset_y);
+		wlr_scene_rect_set_size(con->border.offset, content_width, content_height);
+		wlr_scene_rect_set_corner_radii(con->border.offset, corner_radii_all(corner_radius));
+		wlr_scene_rect_set_clipped_region(con->border.offset, (struct clipped_region) {
+			.corners = corner_radii_all(corner_radius),
+			.area = { -offset_x, -offset_y, content_width, content_height },
+		});
+
 		// Or a line, and the one for the window under the pointer
 		struct wlr_box contents = { border_left, border_top, content_width, content_height };
 		con->border.line_length = place_line(con->border.line,

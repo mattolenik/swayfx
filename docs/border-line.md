@@ -11,6 +11,7 @@ With [`border_inset enable`](border-inset.md), the focused window has a line alo
 place of the ring, and how opaque the line is changes along its length. Like the ring it takes no
 space, lets clicks through, is as thick as `border pixel N` says, and has the `child_border` colour
 of `client.focused`, whose alpha multiplies. Without `border_inset` it does nothing.
+[`border_offset`](border-offset.md), the third shape, replaces the line while it is set.
 
 ```
 border_line top gaussian 0.1 0 0.4 1 0.6 1 0.9 0
