@@ -298,7 +298,8 @@ static void config_defaults(struct sway_config *config) {
 	config->primary_selection = true;
 
 	config->smart_gaps = SMART_GAPS_OFF;
-	config->gaps_inner = 0;
+	config->gaps_inner.horizontal = 0;
+	config->gaps_inner.vertical = 0;
 	config->gaps_outer.top = 0;
 	config->gaps_outer.right = 0;
 	config->gaps_outer.bottom = 0;

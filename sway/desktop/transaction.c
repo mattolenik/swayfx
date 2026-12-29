@@ -61,7 +61,7 @@ static bool con_has_title_bar(struct sway_container *con) {
 }
 
 static void _arrange_container(struct sway_container *con,
-		int width, int height, int x, int y, bool title_bar, int gaps);
+		int width, int height, int x, int y, bool title_bar, struct inner_gaps gaps);
 
 static void anim_update_callback(void *data) {
 	struct sway_container *con = data;
@@ -90,7 +90,7 @@ static void anim_update_callback(void *data) {
 		con->animation_state.to_y, &con->animation_state.animation);
 
 	bool title_bar = con_has_title_bar(con);
-	_arrange_container(con, width, height, x, y, title_bar, 0);
+	_arrange_container(con, width, height, x, y, title_bar, (struct inner_gaps){0});
 	// refresh decorations for parent-managed title bars (tabbed/stacked)
 	if (!title_bar) {
 		container_update(con);
@@ -465,7 +465,7 @@ static void place_border(struct wlr_scene_rect *rect, struct wlr_box part,
 }
 
 static void arrange_container(struct sway_container *con,
-		int width, int height, int x, int y, bool title_bar, int gaps);
+		int width, int height, int x, int y, bool title_bar, struct inner_gaps gaps);
 
 static void arrange_inactive_child(struct sway_container *child,
 		int width, int height, int y_pos) {
@@ -485,7 +485,7 @@ static void arrange_inactive_child(struct sway_container *child,
 
 static void arrange_children(enum sway_container_layout layout, list_t *children,
 		struct sway_container *active, struct wlr_scene_tree *content,
-		int width, int height, int gaps) {
+		int width, int height, struct inner_gaps gaps) {
 	int title_bar_height = container_titlebar_height();
 
 	if (layout == L_TABBED) {
@@ -513,7 +513,8 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 
 			int net_height = height - title_bar_height;
 			if (activated && width > 0 && net_height > 0) {
-				arrange_container(child, width, net_height, 0, title_bar_height, title_bar_height == 0, 0);
+				arrange_container(child, width, net_height, 0, title_bar_height, title_bar_height == 0,
+					(struct inner_gaps){0});
 			} else {
 				arrange_inactive_child(child, width, net_height, title_bar_height);
 			}
@@ -544,7 +545,8 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 
 			int net_height = height - title_height;
 			if (activated && width > 0 && net_height > 0) {
-				arrange_container(child, width, net_height, 0, title_height, title_bar_height == 0, 0);
+				arrange_container(child, width, net_height, 0, title_height, title_bar_height == 0,
+					(struct inner_gaps){0});
 			} else {
 				arrange_inactive_child(child, width, net_height, title_height);
 			}
@@ -564,7 +566,7 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 			wlr_scene_node_reparent(&child->scene_tree->node, content);
 			if (width > 0 && cheight > 0) {
 				arrange_container(child, width, cheight, 0, off, true, gaps);
-				off += cheight + gaps;
+				off += cheight + gaps.vertical;
 			} else {
 				disable_container(child);
 			}
@@ -582,7 +584,7 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 			wlr_scene_node_reparent(&child->scene_tree->node, content);
 			if (cwidth > 0 && height > 0) {
 				arrange_container(child, cwidth, height, off, 0, true, gaps);
-				off += cwidth + gaps;
+				off += cwidth + gaps.horizontal;
 			} else {
 				disable_container(child);
 			}
@@ -593,7 +595,7 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 }
 
 static void _arrange_container(struct sway_container *con,
-		int width, int height, int x, int y, bool title_bar, int gaps) {
+		int width, int height, int x, int y, bool title_bar, struct inner_gaps gaps) {
 	wlr_scene_node_set_position(&con->scene_tree->node, x, y);
 
 	// this container might have previously been in the scratchpad,
@@ -782,7 +784,7 @@ static void _arrange_container(struct sway_container *con,
 }
 
 static void arrange_container(struct sway_container *con,
-		int width, int height, int x, int y, bool title_bar, int gaps) {
+		int width, int height, int x, int y, bool title_bar, struct inner_gaps gaps) {
 	if (!config->animation_duration_ms || !con->view
 			|| con->animation_state.seat_is_resizing
 			|| con->animation_state.seat_is_moving_float) {
@@ -831,10 +833,10 @@ static void arrange_container(struct sway_container *con,
 	_arrange_container(con, con->animation_state.from_width,
 		con->animation_state.from_height,
 		con->animation_state.from_x, con->animation_state.from_y,
-		con_has_title_bar(con), 0);
+		con_has_title_bar(con), (struct inner_gaps){0});
 }
 
-static int container_get_gaps(struct sway_container *con) {
+static struct inner_gaps container_get_gaps(struct sway_container *con) {
 	struct sway_workspace *ws = con->current.workspace;
 	struct sway_container *temp = con;
 	while (temp) {
@@ -845,7 +847,7 @@ static int container_get_gaps(struct sway_container *con) {
 			layout = ws->current.layout;
 		}
 		if (layout == L_TABBED || layout == L_STACKED) {
-			return 0;
+			return (struct inner_gaps){0};
 		}
 		temp = temp->pending.parent;
 	}

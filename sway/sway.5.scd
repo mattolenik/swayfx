@@ -165,12 +165,13 @@ They are expected to be used with *bindsym* or at runtime through *swaymsg*(1).
 	is now. If no argument is given, it does the same as _toggle_. If _global_
 	is specified, the window will be fullscreen across all outputs.
 
-*gaps* inner|outer|horizontal|vertical|top|right|bottom|left all|current
-set|plus|minus|toggle <amount>
+*gaps* inner|inner_horizontal|inner_vertical|outer|horizontal|vertical|top|right|bottom|left
+all|current set|plus|minus|toggle <amount>
 	Changes the _inner_ or _outer_ gaps for either _all_ workspaces or the
-	_current_ workspace. _outer_ gaps can be altered per side with _top_,
-	_right_, _bottom_, and _left_ or per direction with _horizontal_ and
-	_vertical_.
+	_current_ workspace. _inner_ changes the inner gap in both directions,
+	_inner_horizontal_ and _inner_vertical_ in one. _outer_ gaps can be altered
+	per side with _top_, _right_, _bottom_, and _left_ or per direction with
+	_horizontal_ and _vertical_.
 
 *inhibit_idle* focus|fullscreen|open|none|visible
 	Set/unset an idle inhibitor for the window. _focus_ will inhibit idle when
@@ -960,13 +961,21 @@ The default colors are:
 
 		swaymsg layer_effects "waybar" "blur enable"
 
-*gaps* inner|outer|horizontal|vertical|top|right|bottom|left <amount>
+*gaps* inner|inner_horizontal|inner_vertical|outer|horizontal|vertical|top|right|bottom|left
+<amount>
 	Sets default _amount_ pixels of _inner_ or _outer_ gap, where the inner
 	affects spacing around each window and outer affects the spacing around each
 	workspace. Outer gaps are in addition to inner gaps. To reduce or remove
 	outer gaps, outer gaps can be set to a negative value. _outer_ gaps can
 	also be specified per side with _top_, _right_, _bottom_, and _left_ or
 	per direction with _horizontal_ and _vertical_.
+
+	_inner_ sets the inner gap in both directions. _inner_horizontal_ sets only
+	the space between windows side by side and at the left and right of the
+	workspace, and _inner_vertical_ only the space between windows one above the
+	other and at the top and bottom of the workspace. A later _inner_ sets both
+	again. A negative outer gap takes away at most the inner gap of its own
+	direction.
 
 	This affects new workspaces only, and is used when the workspace doesn't
 	have its own gaps settings (see: workspace <ws> gaps ...).
@@ -1137,7 +1146,7 @@ The default colors are:
 *workspace* back_and_forth
 	Switches to the previously focused workspace.
 
-*workspace* <name> gaps inner|outer|horizontal|vertical|top|right|bottom|left
+*workspace* <name> gaps inner|inner_horizontal|inner_vertical|outer|horizontal|vertical|top|right|bottom|left
 <amount>
 	Specifies that workspace _name_ should have the given gaps settings when it
 	is created.

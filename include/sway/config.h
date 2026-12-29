@@ -316,6 +316,15 @@ struct side_gaps {
 	int left;
 };
 
+/**
+ * Stores the inner gap for each direction: horizontal is between windows side
+ * by side, vertical between windows one above the other.
+ */
+struct inner_gaps {
+	int horizontal;
+	int vertical;
+};
+
 enum smart_gaps_mode {
 	SMART_GAPS_OFF,
 	SMART_GAPS_ON,
@@ -329,7 +338,7 @@ enum smart_gaps_mode {
 struct workspace_config {
 	char *workspace;
 	list_t *outputs;
-	int gaps_inner;
+	struct inner_gaps gaps_inner;
 	struct side_gaps gaps_outer;
 };
 
@@ -589,7 +598,7 @@ struct sway_config {
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;
-	int gaps_inner;
+	struct inner_gaps gaps_inner;
 	struct side_gaps gaps_outer;
 
 	list_t *config_chain;

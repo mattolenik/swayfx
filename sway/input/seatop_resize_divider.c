@@ -39,7 +39,7 @@ struct seatop_resize_divider_event {
 // Add the dividers under parent whose gap, grown by reach on every side,
 // contains the point. Pending boxes are used: the scene may be mid-animation.
 static void collect_dividers(struct sway_seat *seat, struct sway_node *parent,
-		double lx, double ly, int reach, struct divider *out, int *count) {
+		double lx, double ly, struct inner_gaps reach, struct divider *out, int *count) {
 	list_t *children = node_get_children(parent);
 	enum sway_container_layout layout = node_get_layout(parent);
 	if (layout == L_TABBED || layout == L_STACKED) {
@@ -79,10 +79,10 @@ static void collect_dividers(struct sway_seat *seat, struct sway_node *parent,
 			continue;
 		}
 		bool exact = wlr_box_contains_point(&gap, lx, ly);
-		gap.x -= reach;
-		gap.y -= reach;
-		gap.width += 2 * reach;
-		gap.height += 2 * reach;
+		gap.x -= reach.horizontal;
+		gap.y -= reach.vertical;
+		gap.width += 2 * reach.horizontal;
+		gap.height += 2 * reach.vertical;
 		if (wlr_box_contains_point(&gap, lx, ly)) {
 			out[(*count)++] = (struct divider){
 				.con = child,
@@ -108,7 +108,8 @@ static int dividers_at_cursor(struct sway_seat *seat, struct divider *out) {
 	// A lock screen can be without a surface (its locker died): nothing
 	// behind it may be reached
 	if (!ws || ws->fullscreen || root->fullscreen_global ||
-			ws->gaps_inner <= 0 || server.session_lock.lock) {
+			(ws->gaps_inner.horizontal <= 0 && ws->gaps_inner.vertical <= 0) ||
+			server.session_lock.lock) {
 		return 0;
 	}
 
