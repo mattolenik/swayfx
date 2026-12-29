@@ -25,9 +25,9 @@ offset is the thickness; `0 0` shows nothing.
 
 - **Outside**, the default, it is in the gap, over the window's own shadow. It takes no space in
   the layout, and is cut off by whatever covers the gap or by the screen's edge. A click on it
-  goes to the gap. It is drawn where the gap would be, so with no gap on that side it lies over or
-  under the neighbouring window, whichever sway draws later, or is hidden by the bar or cut off at
-  the screen's edge, and the window then has no mark of the focus. Inside a tabbed or stacked
+  goes to the gap. It is drawn where the gap would be, so with no gap on that side it lies over the
+  neighbouring window if sway draws this one later, and shows there; under the neighbour, behind
+  the bar or past the screen's edge it is not seen, and the window then has no mark of the focus. Inside a tabbed or stacked
   container, where sway leaves no gaps between the windows of a split, it is the same.
 - **`inset`** draws the crescent on the same side but over the window's own edge. It needs no gap,
   and a click on it goes to the window.
