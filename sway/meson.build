@@ -71,6 +71,7 @@ sway_sources = files(
 	'commands/dim_inactive_colors.c',
 	'commands/border_inset.c',
 	'commands/border_line.c',
+	'commands/border_offset.c',
 	'commands/divider_hint.c',
 	'commands/exit.c',
 	'commands/exec.c',

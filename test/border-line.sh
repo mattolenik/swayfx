@@ -8,7 +8,7 @@
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sway_bin="${SWAY:-$here/build/sway/sway}"
-click="${RUSTOP:-$HOME/widgets/rustop}/statusbar/target/release/examples/click"
+click="${RUSTOP:-$HOME/widgets/rustop}/target/release/examples/click"
 [ -x "$sway_bin" ] || { echo "no sway at $sway_bin" >&2; exit 2; }
 [ -x "$click" ] || { echo "no click helper at $click" >&2; exit 2; }
 # Never fall through to the session this is run from.

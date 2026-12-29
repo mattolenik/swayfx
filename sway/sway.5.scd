@@ -735,6 +735,22 @@ The default colors are:
 	Example: *border_line_hover top gaussian 0.3 0 0.45 0.6 0.55 0.6 0.7 0*
 	is shorter than the line above, and at most 60% opaque.
 
+*border_offset* none|[inset] <x> <y>
+	With _border_inset_, marks the focused window with its own shape, rounded
+	corners and all, in the border's colour and moved by _x_ and _y_ pixels
+	(whole numbers from -64 to 64), in place of the ring and of _border_line_.
+	The shape is behind the window, so what shows is a crescent in the gap, on
+	the side it moved to, as thick as it moved. It takes no space and lets
+	clicks through. With _inset_ the crescent is drawn over the window's edge
+	on that side instead, and needs no gap. The thickness of the border does
+	not matter unless it is 0, which takes the shape away.
+	_hide_edge_borders_ does not hide it, and a window with a title bar has
+	none. The default is none.
+
+	Example: *border_offset 0 -3* shows 3 pixels above the window. From a
+	shell, *swaymsg -- border_offset 0 -3*: without the _--_ swaymsg takes
+	the -3 for an option.
+
 *corner_radius* <radius>
 	Set corner radius in pixels. Without criteria this applies to every
 	window, open or opened later. With criteria, or from _for_window_, it

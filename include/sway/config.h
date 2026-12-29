@@ -581,6 +581,10 @@ struct sway_config {
 	bool border_inset; // borders are drawn over the focused view, and take no space
 	struct border_line border_line; // with border_inset: a line in place of the ring
 	struct border_line border_line_hover; // and one on the window under the pointer
+	struct {
+		bool set, inset; // inset: over the view's edge, not behind it
+		int x, y;
+	} border_offset; // and the view's shape, moved, in place of either
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;

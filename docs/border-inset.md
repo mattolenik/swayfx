@@ -23,7 +23,7 @@ focused window. It has the thickness that `border pixel N` or `default_border` g
   with `border normal`, it is open at the top, where the title bar is.
 
 [`border_line`](border-line.md) draws a line along one edge in place of the ring, fading along
-its length.
+its length, and [`border_offset`](border-offset.md) the window's own shape, moved a few pixels.
 
 It is one scene rect per window with its middle clipped out, above the view and the dimming, below
 popups.

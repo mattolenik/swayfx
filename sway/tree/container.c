@@ -85,6 +85,7 @@ struct sway_container *container_create(struct sway_view *view) {
 	//     - title text
 	//     - marks text
 	//   - border
+	//     - offset border (behind the content)
 	//     - border top/bottom/left/right
 	//     - content_tree (we put the content node here so when we disable the
 	//       border everything gets disabled. We only render the content iff there
@@ -103,6 +104,13 @@ struct sway_container *container_create(struct sway_view *view) {
 	c->title_bar.tree = alloc_scene_tree(c->scene_tree, &failed);
 
 	c->border.tree = alloc_scene_tree(c->scene_tree, &failed);
+	if (view) {
+		// First, so that it is behind the view
+		c->border.offset = alloc_rect_node(c->border.tree, &failed);
+		if (c->border.offset) {
+			c->border.offset->accepts_input = false;
+		}
+	}
 	c->content_tree = alloc_scene_tree(c->border.tree, &failed);
 
 	c->title_bar.border = alloc_rect_node(c->title_bar.tree, &failed);
@@ -283,8 +291,15 @@ void container_update_inset_border(struct sway_container *con) {
 		&& (border == B_PIXEL || border == B_NORMAL);
 	bool focused = con->current.focused || container_is_current_parent_focused(con);
 	bool inset = drawn && focused;
-	bool line = config->border_line.edge != BORDER_LINE_NONE;
-	wlr_scene_node_set_enabled(&con->border.inset->node, inset && !line);
+	bool shape = config->border_offset.set;
+	bool line = !shape && config->border_line.edge != BORDER_LINE_NONE;
+	// Not moved, there is nothing of it to see but the edges of its corners
+	bool moved = inset && shape && !con->border.has_title
+		&& (config->border_offset.x || config->border_offset.y);
+	wlr_scene_node_set_enabled(&con->border.offset->node,
+		moved && !config->border_offset.inset);
+	wlr_scene_node_set_enabled(&con->border.inset->node,
+		shape ? moved && config->border_offset.inset : inset && !line);
 
 	// The buffer changes with the line and the colour, so set it each time
 	struct wlr_buffer *buffer = inset && line && con->border.line_length > 0 ?
@@ -358,6 +373,8 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.right, right, alpha);
 
 		scene_rect_set_color(con->border.inset,
+			config->border_colors.focused.child_border, alpha);
+		scene_rect_set_color(con->border.offset,
 			config->border_colors.focused.child_border, alpha);
 		wlr_scene_buffer_set_opacity(con->border.line, alpha);
 		wlr_scene_buffer_set_opacity(con->border.hover_line, alpha);
