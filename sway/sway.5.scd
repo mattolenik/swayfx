@@ -742,7 +742,11 @@ The default colors are:
 	The shape is behind the window, so what shows is a crescent in the gap, on
 	the side it moved to, as thick as it moved. It takes no space and lets
 	clicks through. With _inset_ the crescent is drawn over the window's edge
-	on that side instead, and needs no gap. The thickness of the border does
+	on that side instead, and needs no gap. Without _inset_, a side with no gap
+	has the shape over or under the neighbouring window, whichever is drawn
+	later, hidden by the bar or cut off at the screen's edge, so the window has
+	no mark of the focus; the same goes for a split inside a tabbed or stacked
+	container, where there are no gaps. The thickness of the border does
 	not matter unless it is 0, which takes the shape away.
 	_hide_edge_borders_ does not hide it, and a window with a title bar has
 	none. The default is none.

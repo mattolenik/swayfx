@@ -231,9 +231,14 @@ at AAAA
 sm border_offset 0 -3
 
 sm '[title=AAAA] opacity 0.5'
-dark "see-through: the middle" $M $((Y + 200))
-dark "see-through: the left column" $X $((Y + 200))
-dark "see-through: the first row" $M $Y
+# half see-through black over the blue background
+through() {
+  dark "$@"
+  [ "$b" -ge 120 ] && [ "$b" -le 136 ] || no "$1 ($2,$3) is $r $g $b, not half the background"
+}
+through "see-through: the middle" $M $((Y + 200))
+through "see-through: the left column" $X $((Y + 200))
+through "see-through: the first row" $M $Y
 sm '[title=AAAA] opacity 1'
 sm gaps inner all set 0
 swaymsg -t get_version >/dev/null 2>&1 || no "sway is gone without a gap"
