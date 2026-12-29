@@ -225,8 +225,6 @@ static struct border_colors *container_get_current_colors(
 		colors = &config->border_colors.focused;
 	} else if (config->has_focused_tab_title && container_has_focused_child(con)) {
 		colors = &config->border_colors.focused_tab_title;
-	} else if (con == hovered && config->has_hovered) {
-		colors = &config->border_colors.hovered;
 	} else if (con == active_child) {
 		colors = &config->border_colors.focused_inactive;
 	} else {
@@ -234,6 +232,18 @@ static struct border_colors *container_get_current_colors(
 	}
 
 	return colors;
+}
+
+// The border's color: the class's, but client.hovered's where the class is one
+// of a window without the focus.
+static const float *get_child_border_color(struct sway_container *con,
+		const struct border_colors *colors) {
+	if (con == hovered && config->has_hovered &&
+			(colors == &config->border_colors.focused_inactive ||
+			colors == &config->border_colors.unfocused)) {
+		return config->border_colors.hovered.child_border;
+	}
+	return colors->child_border;
 }
 
 static bool container_is_current_floating(struct sway_container *container) {
@@ -422,9 +432,10 @@ void container_update(struct sway_container *con) {
 		layout = con->current.workspace->current.layout;
 	}
 
+	const float *child_border = get_child_border_color(con, colors);
 	float bottom[4], right[4];
-	memcpy(bottom, colors->child_border, sizeof(bottom));
-	memcpy(right, colors->child_border, sizeof(right));
+	memcpy(bottom, child_border, sizeof(bottom));
+	memcpy(right, child_border, sizeof(right));
 
 	if (!container_is_current_floating(con) && siblings && siblings->length == 1) {
 		if (layout == L_HORIZ) {
@@ -439,9 +450,9 @@ void container_update(struct sway_container *con) {
 	scene_rect_set_color(con->title_bar.border, colors->border, alpha);
 
 	if (con->view) {
-		scene_rect_set_color(con->border.top, colors->child_border, alpha);
+		scene_rect_set_color(con->border.top, child_border, alpha);
 		scene_rect_set_color(con->border.bottom, bottom, alpha);
-		scene_rect_set_color(con->border.left, colors->child_border, alpha);
+		scene_rect_set_color(con->border.left, child_border, alpha);
 		scene_rect_set_color(con->border.right, right, alpha);
 
 		scene_rect_set_color(con->border.inset,

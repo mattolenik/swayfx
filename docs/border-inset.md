@@ -21,7 +21,9 @@ focused window. It has the thickness that `border pixel N` or `default_border` g
   the window kept the focused ones.
 - [`border_sides`](border-sides.md) and `hide_edge_borders` leave the ring open at the sides they
   take away, and round the corner it thins to nothing there. In a tabbed or stacked container, and
-  with `border normal`, it is open at the top, where the title bar is.
+  with `border normal`, it is open at the top, where the title bar is. At a corner that
+  `border_sides` leaves without a border the ring leaves a faint trace, as the smoothed edges of
+  the ring and its hole do not cancel; the ordinary border does not.
 
 [`border_line`](border-line.md) draws a line along one edge in place of the ring, fading along
 its length.

@@ -629,8 +629,9 @@ animation_duration_ms <value>
 
 	*client.hovered*
 		The window under the pointer when it does not have the focus: the one a
-		click would focus. Until this is set, such a window has the colors of
-		its own class. One window has them at a time, whatever the
+		click would focus. Only _child_border_ is used, for the window's border;
+		the title bar keeps the colors of the window's own class. Until this is
+		set, the border does too. One window has it at a time, whatever the
 		number of seats.
 
 	*client.placeholder*

@@ -44,8 +44,8 @@ Between two points the opacity follows
 
 - **Rounded corners.** The line runs along the straight part of the edge, between the corners, and
   the positions are fractions of that part.
-- **`border_sides`, `hide_edge_borders` and `smart_borders` do not take it away**: it is the only mark of the
-  focus.
+- **`border_sides`, `hide_edge_borders` and `smart_borders` do not take it away**: it is the only
+  mark of the focus.
 - **A line at the top is not drawn where a title bar is**: in a tabbed or stacked container, and
   with `border normal`. The title bar shows the focus there.
 - One line, on one edge.
@@ -66,8 +66,8 @@ border_line_hover top gaussian 0.3 0 0.45 0.6 0.55 0.6 0.7 0
 ```
 
 It needs `border_inset enable` but not `border_line`: with the ring on the focused window it
-still shows. With `focus_follows_mouse yes` the window under the pointer has the focus, so it
-never shows. The default is `none`.
+still shows. With `focus_follows_mouse yes` it shows only when the focus moved without the
+pointer, as with a key. The default is `none`.
 
 It follows the pointer while nothing is being dragged, and one window has it at a time, whatever
 the number of seats.

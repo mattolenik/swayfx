@@ -34,11 +34,13 @@ contents and a radius that shrinks instead of growing.
 
 ## `client.hovered`
 
-The colours of the window under the pointer when it does not have the focus: the one a click would
-give the focus to. Until it is set, and after a reload of a config without it, such a window has
-the colours of its own class, `client.unfocused` or `client.focused_inactive`. An urgent window
-keeps those of `client.urgent`. With `focus_follows_mouse yes` the window under the pointer has the
-focus, so it never shows. One window has it at a time, whatever the number of seats.
+The colour of the border of the window under the pointer when it does not have the focus: the one a
+click would give the focus to. Only the last of the five colours is used, `<child_border>`; the
+title bar keeps the colours of the window's own class, `client.unfocused` or
+`client.focused_inactive`, so a tab that shows can still be told from the others. Until it is set,
+and after a reload of a config without it, the border has its own class's colour too. An urgent
+window keeps that of `client.urgent`. With `focus_follows_mouse yes` it shows only when the focus
+moved without the pointer, as with a key. One window has it at a time, whatever the number of seats.
 
 ## An edge on top of the focused window
 

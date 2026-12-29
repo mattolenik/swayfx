@@ -363,6 +363,18 @@ is "hovered: the pointer gone" $other $((Y + 2)) red
 "$click" drag $M $other 700 700
 sleep 0.4
 is "hovered: the pointer back" $other $((Y + 2)) half
+# It is the border's alone: in a tabbed container without the focus, the tab that shows keeps its
+# own class
+sm client.unfocused '#000000' '#000000' '#000000' '#000000' '#000000'
+sm '[title=AAAA] split vertical'
+sm '[title=AAAA] layout tabbed'
+at AAAA
+[ "$(focused)" = BBBB ] || no "the tabs moved the focus to '$(focused)'"
+is "hovered: the title bar of the tab that shows" $((X + W - 40)) $((Y - 10)) red
+sm '[title=AAAA] split none'
+sm client.unfocused '#ff0000' '#ff0000' '#ff0000' '#ff0000' '#ff0000'
+at BBBB
+is "hovered: the tabs gone" $other $((Y + 2)) half
 
 # A side hide_edge_borders takes away is as one that is off
 sm gaps inner all set 0
