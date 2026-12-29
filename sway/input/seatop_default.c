@@ -544,7 +544,7 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
  * Functions used by handle_pointer_motion  /
  *----------------------------------------*/
 
-// The window under the pointer, for border_line_hover
+// The window under the pointer, for border_line_hover and border_offset_hover
 static void mark_hovered(struct sway_node *node) {
 	container_set_hovered(node && node->type == N_CONTAINER ?
 		node->sway_container : NULL);

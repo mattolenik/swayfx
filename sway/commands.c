@@ -61,6 +61,7 @@ static const struct cmd_handler handlers[] = {
 	{ "border_line", cmd_border_line },
 	{ "border_line_hover", cmd_border_line_hover },
 	{ "border_offset", cmd_border_offset },
+	{ "border_offset_hover", cmd_border_offset_hover },
 	{ "client.background", cmd_client_noop },
 	{ "client.focused", cmd_client_focused },
 	{ "client.focused_inactive", cmd_client_focused_inactive },

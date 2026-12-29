@@ -293,8 +293,10 @@ void container_update_inset_border(struct sway_container *con) {
 	bool inset = drawn && focused;
 	bool shape = config->border_offset.set;
 	bool line = !shape && config->border_line.edge != BORDER_LINE_NONE;
-	// Not moved, there is nothing of it to see but the edges of its corners
-	bool moved = inset && shape && !con->border.has_title
+	// The shape is the window's own, so it needs no border. Not moved, there is
+	// nothing of it to see but the edges of its corners.
+	bool moved = shape && !con->border.has_title
+		&& (focused || (con == hovered && config->border_offset_hover > 0))
 		&& (config->border_offset.x || config->border_offset.y);
 	wlr_scene_node_set_enabled(&con->border.offset->node,
 		moved && !config->border_offset.inset);
@@ -372,10 +374,13 @@ void container_update(struct sway_container *con) {
 		scene_rect_set_color(con->border.left, colors->child_border, alpha);
 		scene_rect_set_color(con->border.right, right, alpha);
 
+		// Without the focus, only border_offset_hover shows these two
+		bool focused = con->current.focused || container_is_current_parent_focused(con);
+		float opacity = focused ? alpha : alpha * config->border_offset_hover;
 		scene_rect_set_color(con->border.inset,
-			config->border_colors.focused.child_border, alpha);
+			config->border_colors.focused.child_border, opacity);
 		scene_rect_set_color(con->border.offset,
-			config->border_colors.focused.child_border, alpha);
+			config->border_colors.focused.child_border, opacity);
 		wlr_scene_buffer_set_opacity(con->border.line, alpha);
 		wlr_scene_buffer_set_opacity(con->border.hover_line, alpha);
 		container_update_inset_border(con);

@@ -584,7 +584,8 @@ struct sway_config {
 	struct {
 		bool set, inset; // inset: over the view's edge, not behind it
 		int x, y;
-	} border_offset; // and the view's shape, moved, in place of either
+	} border_offset; // the view's shape, moved, in place of either; needs no border
+	float border_offset_hover; // how opaque it is on the window under the pointer; 0: none
 	bool divider_hint; // mark the divider under the pointer
 
 	enum smart_gaps_mode smart_gaps;

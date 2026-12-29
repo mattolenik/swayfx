@@ -736,9 +736,11 @@ The default colors are:
 	is shorter than the line above, and at most 60% opaque.
 
 *border_offset* none|[inset] <x> <y>
-	With _border_inset_, marks the focused window with its own shape, rounded
-	corners and all, in the border's colour and moved by _x_ and _y_ pixels
-	(whole numbers from -64 to 64), in place of the ring and of _border_line_.
+	Marks the focused window with its own shape, rounded corners and all, in
+	the _child_border_ colour of _client.focused_ and moved by _x_ and _y_
+	pixels (whole numbers from -64 to 64), in place of the ring of
+	_border_inset_ and of _border_line_. It needs neither _border_inset_ nor a
+	border.
 	The shape is behind the window, so what shows is a crescent in the gap, on
 	the side it moved to, as thick as it moved. It takes no space and lets
 	clicks through. With _inset_ the crescent is drawn over the window's edge
@@ -747,14 +749,19 @@ The default colors are:
 	and shows there; under the neighbour, behind the bar or past the screen's
 	edge it is not seen, and the window then has no mark of the focus. The
 	same goes for a split inside a tabbed or stacked container, where there
-	are no gaps. The thickness of the border does
-	not matter unless it is 0, which takes the shape away.
-	_hide_edge_borders_ does not hide it, and a window with a title bar has
-	none. The default is none.
+	are no gaps. _hide_edge_borders_ does not hide it, and a window with a
+	title bar or a fullscreen one has none. The default is none.
 
 	Example: *border_offset 0 -3* shows 3 pixels above the window. From a
 	shell, *swaymsg -- border_offset 0 -3*: without the _--_ swaymsg takes
 	the -3 for an option.
+
+*border_offset_hover* none|<opacity>
+	Draws the shape of _border_offset_, of the same kind and offset, on the
+	window under the pointer when that window does not have the focus: the one
+	a click would focus. _opacity_ is a number from 0 to 1, multiplied with
+	the colour's own alpha. Without _border_offset_ it draws nothing. The
+	default is none.
 
 *corner_radius* <radius>
 	Set corner radius in pixels. Without criteria this applies to every

@@ -45,3 +45,29 @@ struct cmd_results *cmd_border_offset(int argc, char **argv) {
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
+
+struct cmd_results *cmd_border_offset_hover(int argc, char **argv) {
+	struct cmd_results *error = NULL;
+	if ((error = checkarg(argc, "border_offset_hover", EXPECTED_EQUAL_TO, 1))) {
+		return error;
+	}
+
+	float opacity = 0;
+	if (strcmp(argv[0], "none") != 0) {
+		char *end;
+		opacity = strtof(argv[0], &end);
+		if (!*argv[0] || *end || !(opacity >= 0 && opacity <= 1)) {
+			return cmd_results_new(CMD_INVALID, "Expected "
+				"'border_offset_hover none' or 'border_offset_hover <opacity>', "
+				"a number from 0 to 1");
+		}
+	}
+
+	config->border_offset_hover = opacity;
+
+	if (config->active) {
+		root_for_each_container(update_iterator, NULL);
+	}
+
+	return cmd_results_new(CMD_SUCCESS, NULL);
+}

@@ -763,10 +763,11 @@ static void _arrange_container(struct sway_container *con,
 			}
 		});
 
-		// Or the contents' shape, moved: behind them, or over their edge where
-		// the shape moved the other way leaves it bare. The hole is the contents
-		// exactly: smaller, the colour would show through a see-through window,
-		// and the two smoothed edges leave next to no background between them.
+		// Or a shape, moved: the window's behind it, with the border that takes
+		// space if there is one, or the contents' over their edge where the shape
+		// moved the other way leaves it bare. The hole is the shape exactly:
+		// smaller, the colour would show through a see-through window, and the
+		// two smoothed edges leave next to no background between them.
 		con->border.has_title = has_title;
 		int offset_x = config->border_offset.x, offset_y = config->border_offset.y;
 		if (config->border_offset.set && config->border_offset.inset) {
@@ -775,13 +776,13 @@ static void _arrange_container(struct sway_container *con,
 				.area = { -offset_x, -offset_y, content_width, content_height },
 			});
 		}
-		wlr_scene_node_set_position(&con->border.offset->node,
-			border_left + offset_x, border_top + offset_y);
-		wlr_scene_rect_set_size(con->border.offset, content_width, content_height);
-		wlr_scene_rect_set_corner_radii(con->border.offset, corner_radii_all(corner_radius));
+		int outer_radius = has_corner_radius ? corner_radius + border_width : 0;
+		wlr_scene_node_set_position(&con->border.offset->node, offset_x, offset_y);
+		wlr_scene_rect_set_size(con->border.offset, width, height);
+		wlr_scene_rect_set_corner_radii(con->border.offset, corner_radii_all(outer_radius));
 		wlr_scene_rect_set_clipped_region(con->border.offset, (struct clipped_region) {
-			.corners = corner_radii_all(corner_radius),
-			.area = { -offset_x, -offset_y, content_width, content_height },
+			.corners = corner_radii_all(outer_radius),
+			.area = { -offset_x, -offset_y, width, height },
 		});
 
 		// Or a line, and the one for the window under the pointer

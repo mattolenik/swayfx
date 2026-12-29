@@ -420,7 +420,8 @@ int container_get_border_space(const struct sway_container_state *state);
 void container_update_inset_border(struct sway_container *con);
 
 /**
- * The container the pointer is over, or NULL: the one border_line_hover marks.
+ * The container the pointer is over, or NULL: the one border_line_hover and
+ * border_offset_hover mark.
  */
 void container_set_hovered(struct sway_container *con);
 

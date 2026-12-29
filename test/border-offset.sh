@@ -69,6 +69,13 @@ blue() {
   px "$2" "$3"
   [ "$b" -ge 247 ] && [ "$g" -le 8 ] && [ "$r" -le 8 ] || no "$1 ($2,$3) is $r $g $b, not the background"
 }
+# over WHAT X Y N: the shape, N of 255 opaque, over the background
+over() {
+  px "$2" "$3"
+  d=$((g - $4)) e=$((b - 255 + $4))
+  [ "${d#-}" -le 8 ] && [ "${e#-}" -le 8 ] && [ "$r" -le 8 ] \
+    || no "$1 ($2,$3) is $r $g $b, not 0 $4 $((255 - $4))"
+}
 # at TITLE: that window's place in $X $Y $W $H, the middle of its width in $M, of its height in $V
 at() {
   set -- $(swaymsg -t get_tree | jq -r --arg n "$1" '.. | select(.pid? != null and .name == $n) | .rect | "\(.x) \(.y) \(.width) \(.height)"')
@@ -202,16 +209,120 @@ green "border_line_hover: the other window's line" "$other" $((Y + 1)) 255
 green "border_line_hover: the focused window's shape" $M $((Y - 1)) 255
 sm border_line_hover none
 
+# border_offset_hover: the shape on the window under the pointer too, BBBB, as opaque as it says.
+blue "hover: none without the command" "$other" $((Y - 1))
+sm border_offset_hover 0.5
+over "hover: the first row" "$other" $((Y - 1)) 128
+over "hover: the third row" "$other" $((Y - 3)) 128
+blue "hover: the fourth row" "$other" $((Y - 4))
+green "hover: the focused window's first row" $M $((Y - 1)) 255
+green "hover: the focused window's third row" $M $((Y - 3)) 255
+sm border_offset_hover 1
+green "hover 1" "$other" $((Y - 1)) 255
+sm border_offset_hover 0
+blue "hover 0" "$other" $((Y - 1))
+green "hover 0: the focused window's" $M $((Y - 1)) 255
+sm border_offset_hover 0.5
+sm '[title=BBBB] border none'
+over "hover: border none" "$other" $((Y - 1)) 128
+sm '[title=BBBB] border pixel 4'
+sm border_offset inset 0 -3
+green "hover, inset: the first row" "$other" $Y 128
+green "hover, inset: the fourth row" "$other" $((Y + 3)) 0
+green "hover, inset: the focused window's" $M $Y 255
+sm border_offset 0 -3
+sm client.focused '#00ff00' '#00ff00' '#00ff00' '#00ff00' '#00ff0080'
+over "hover: of a half see-through colour" "$other" $((Y - 1)) 64
+over "hover: the focused window's, half see-through" $M $((Y - 1)) 128
+sm client.focused '#00ff00' '#00ff00' '#00ff00' '#00ff00' '#00ff00'
+sm border_offset none
+blue "hover without border_offset" "$other" $((Y - 1))
+green "hover without border_offset: nothing in the window" "$other" $((Y + 1)) 0
+blue "hover without border_offset: the focused window" $M $((Y - 1))
+sm border_offset 0 -3
+
+# The focus comes to the window under the pointer, and goes
+sm focus right
+green "hover: focused from the keyboard" "$other" $((Y - 1)) 255
+blue "hover: none on the window the focus left" $M $((Y - 1))
+sm focus left
+over "hover: half again, the focus gone" "$other" $((Y - 1)) 128
+green "hover: the focus is back" $M $((Y - 1)) 255
+"$click" "$other" 700
+sleep 0.4
+[ "$(focused)" = BBBB ] || no "a click on the hovered window left the focus on '$(focused)'"
+green "hover: clicked" "$other" $((Y - 1)) 255
+blue "hover: clicked, none on the window left" $M $((Y - 1))
+sm '[title=AAAA] focus'
+over "hover: before the gap" "$other" $((Y - 1)) 128
+"$click" drag $M $((X + W + 8)) 700 700
+sleep 0.4
+[ "$(focused)" = AAAA ] || no "the drag into the gap moved the focus to '$(focused)'"
+blue "hover: the pointer in the gap" "$other" $((Y - 1))
+green "hover: the pointer in the gap, the focused window" $M $((Y - 1)) 255
+
+# The window under the pointer goes fullscreen, and closes
+"$click" drag $M "$other" 700 700
+sleep 0.4
+over "hover: before fullscreen" "$other" $((Y - 1)) 128
+sm '[title=BBBB] fullscreen enable'
+for y in 0 1 2 $((Y - 1)); do
+  dark "hover: fullscreen" "$other" $y
+  dark "hover: fullscreen, over the other window" $M $y
+done
+sm '[title=BBBB] fullscreen disable'
+sm '[title=AAAA] focus'
+over "hover: after fullscreen" "$other" $((Y - 1)) 128
+# Floating, so that what it might leave behind would show over AAAA
+sm '[title=BBBB] floating enable'
+sm '[title=BBBB] resize set 800 600'
+sm "[title=BBBB] move absolute position $((other - 400)) 300"
+sm '[title=AAAA] focus'
+green "hover: floating" "$other" 299 128
+sm '[title=BBBB] kill'
+dark "hover: killed" "$other" 299
+at AAAA
+green "hover: killed, the other window" $M $((Y - 1)) 255
+blue "hover: killed, the other window's fourth row" $M $((Y - 4))
+term BBBB -e sh -c "printf '\033[?25l'; sleep 600"
+sm '[title=AAAA] focus'
+at AAAA
+"$click" drag $M "$other" 700 700
+sleep 0.4
+over "hover: a new window" "$other" $((Y - 1)) 128
+sm border_offset_hover none
+blue "hover: none" "$other" $((Y - 1))
+green "hover: none, the focused window's" $M $((Y - 1)) 255
+
 sm hide_edge_borders both
 green "hide_edge_borders" $M $((Y - 1)) 255
 sm hide_edge_borders none
-for border in 'pixel 0' none normal; do
+for border in 'pixel 0' none; do
   sm "[title=AAAA] border $border"
-  dark "border $border" $M $((Y - 1))
+  green "border $border" $M $((Y - 1)) 255
+  green "border $border: the third row" $M $((Y - 3)) 255
+  blue "border $border: the fourth row" $M $((Y - 4))
 done
+sm '[title=AAAA] border normal'
+dark "border normal" $M $((Y - 1))
 sm '[title=AAAA] border pixel 4'
+# With sway's ordinary border, it is the shape of the window and that border together.
 sm border_inset disable
-dark "border_inset disable" $M $((Y - 1))
+green "border_inset disable" $M $((Y - 1)) 255
+green "border_inset disable: the third row" $M $((Y - 3)) 255
+blue "border_inset disable: the fourth row" $M $((Y - 4))
+sm '[all] corner_radius 24'
+blue "border_inset disable, rounded: outside the shape" $((X + 5)) $((Y + 5))
+for i in 9 10 11 12 13 14 15; do
+  px $((X + i)) $((Y + 5))
+  [ "$b" -le 60 ] || no "border_inset disable, rounded: background in the seam ($((X + i)),$((Y + 5))): $r $g $b"
+done
+sm '[all] corner_radius 0'
+sm border_offset none
+blue "border_inset disable, none: no shape" $M $((Y - 1))
+green "border_inset disable, none: the border at the top" $M $((Y + 1)) 255
+green "border_inset disable, none: the border at the left" $((X + 1)) $V 255
+sm border_offset 0 -3
 sm border_inset enable
 sm '[title=AAAA] fullscreen enable'
 dark "fullscreen" $M $((Y - 1))
@@ -273,12 +384,28 @@ refused border_offset inset 1
 refused border_offset outset 0 3
 refused border_offset 1 2 3
 refused border_offset none 1
+refused border_offset_hover
+refused border_offset_hover x
+refused border_offset_hover 1.5
+refused border_offset_hover -0.1
+refused border_offset_hover 0.5 1
+refused border_offset_hover none 1
 green "still the shape, after what was refused" $M $((Y - 1)) 255
 
 # The config has none, so a reload takes it away; one that has it shows it from the start.
+sm border_offset_hover 0.5
+at BBBB
+other=$M
+at AAAA
+"$click" drag $M "$other" 700 700
+sleep 0.4
+over "before the reload: the hovered window" "$other" $((Y - 1)) 128
 sm reload
 green "reload: the ring" $((X + 1)) $V 255
 blue "reload: no shape" $M $((Y - 1))
+sm border_offset 0 -3
+green "reload, border_offset again" $M $((Y - 1)) 255
+blue "reload: no border_offset_hover" "$other" $((Y - 1))
 swaymsg exit >/dev/null 2>&1 || true
 echo 'border_offset 0 -3' >>"$dir/config"
 start

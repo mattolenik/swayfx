@@ -144,6 +144,7 @@ sway_cmd cmd_border_inset;
 sway_cmd cmd_border_line;
 sway_cmd cmd_border_line_hover;
 sway_cmd cmd_border_offset;
+sway_cmd cmd_border_offset_hover;
 sway_cmd cmd_divider_hint;
 sway_cmd cmd_dim_inactive;
 sway_cmd cmd_dim_inactive_colors_unfocused;
